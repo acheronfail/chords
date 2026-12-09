@@ -5,11 +5,13 @@
 
   let {
     currentChordIndex,
+    chordOffset,
     chordsToPlay,
     chordResults,
     chordOptions,
   }: {
     currentChordIndex: number;
+    chordOffset: number;
     chordsToPlay: Chord[];
     chordResults: Result[];
     chordOptions: ChordOptions[];
@@ -31,7 +33,7 @@
   ontransitionend={() => transitionCounter--}
   class="m-auto flex h-[200px] w-2/3 flex-row items-center justify-between gap-10"
 >
-  {#each carouselItems as index (index)}
+  {#each carouselItems as index (index + chordOffset)}
     <div class="min-w-[10em] text-center">
       <div
         class="flex items-center justify-center font-bold whitespace-nowrap transition-all duration-100"

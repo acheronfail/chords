@@ -9,13 +9,7 @@
   import { settings } from "../../../lib/svelte/stores.svelte";
   import { untrack } from "svelte";
 
-  let {
-    chordsToPlay = $bindable([]),
-    onSubmit,
-  }: {
-    chordsToPlay?: Chord[];
-    onSubmit: () => void;
-  } = $props();
+  let { onSubmit }: { onSubmit: (chords: Chord[], endless: boolean) => void } = $props();
   const shortcuts = midiShortcuts.practice;
   const minChordCount = 5;
   const minTimerDuration = 100;
@@ -32,17 +26,20 @@
   });
 
   let kindsValid = $derived(kinds.size > 0);
+  let endless = $derived(settings.current.practice.endless);
   let countValid = $derived(settings.current.practice.chordCount >= minChordCount);
   let timerEnabled = $derived(settings.current.practice.timerEnabled);
   let timerValid = $derived(settings.current.practice.timerDuration >= minTimerDuration);
-  let valid = $derived(countValid && kindsValid && (!timerEnabled || timerValid));
+  let valid = $derived((endless || countValid) && kindsValid && (!timerEnabled || timerValid));
   let beginShortcut = $derived(valid ? shortcuts.begin : undefined);
   let allShortcut = $derived(kinds.size < values.length ? shortcuts.all : undefined);
   let noneShortcut = $derived(kindsValid ? shortcuts.none : undefined);
   let countAdjustment = $derived(
-    availableMidiAdjustment(shortcuts.count, {
-      decrease: settings.current.practice.chordCount > minChordCount,
-    }),
+    endless
+      ? undefined
+      : availableMidiAdjustment(shortcuts.count, {
+          decrease: settings.current.practice.chordCount > minChordCount,
+        }),
   );
   let durationAdjustment = $derived(
     timerEnabled
@@ -74,15 +71,18 @@
     event.preventDefault();
     if (!valid) return;
 
-    // generate chords
     const pool = chordsByKinds(kinds);
-    chordsToPlay = [];
-    while (chordsToPlay.length < settings.current.practice.chordCount) {
+    if (endless) {
+      onSubmit(pool, true);
+      return;
+    }
+
+    const count = settings.current.practice.chordCount;
+    const chordsToPlay: Chord[] = [];
+    while (chordsToPlay.length < count) {
       chordsToPlay.push(...pool);
     }
-    chordsToPlay = shuffle(chordsToPlay).slice(0, settings.current.practice.chordCount);
-
-    onSubmit();
+    onSubmit(shuffle(chordsToPlay).slice(0, count), false);
   };
 </script>
 
@@ -176,7 +176,18 @@
     {/if}
   </div>
 
-  <div class="flex flex-col">
+  <div class="flex flex-col gap-2">
+    <Switch
+      class="flex items-center justify-between gap-4"
+      checked={endless}
+      onCheckedChange={(e) => (settings.current.practice.endless = e.checked)}
+    >
+      <Switch.Label class="cursor-pointer text-base select-none">
+        Endless practice <MidiHint shortcut={shortcuts.endless} />
+      </Switch.Label>
+      <Switch.Control><Switch.Thumb /></Switch.Control>
+      <Switch.HiddenInput {...midiControl(shortcuts.endless)} />
+    </Switch>
     <label class="label">
       <h3 class="font-bold">
         Number of chords to practice <MidiHint shortcut={countAdjustment} />
@@ -187,10 +198,11 @@
         name="count"
         min={minChordCount}
         {...midiControl(countAdjustment)}
+        disabled={endless}
         oninput={(e) => (settings.current.practice.chordCount = parseInt(e.currentTarget.value))}
         value={settings.current.practice.chordCount}
       />
-      {#if !countValid}
+      {#if !endless && !countValid}
         <span class="text-error-500 text-xs">Must be at least {minChordCount}</span>
       {/if}
     </label>

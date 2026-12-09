@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { onMount, untrack } from "svelte";
+  import { onMount } from "svelte";
   import { TriangleAlertIcon } from "@lucide/svelte";
   import { Progress } from "@skeletonlabs/skeleton-svelte";
   import { page } from "$app/state";
   import { Dialog } from "bits-ui";
 
   import { getMidiContext } from "#lib/context/midi.svelte.ts";
+  import { getToaster } from "#lib/context/toast.ts";
   import type { Chord } from "#lib/chords.ts";
   import { midiControl, midiShortcuts } from "#lib/midi-navigation.ts";
   import { routes } from "#lib/routes.ts";
@@ -16,13 +17,15 @@
   import LeadSheetSettings from "./PracticeSettings.svelte";
   import ChordSymbols from "./ChordSymbols.svelte";
   import ChordNotes from "./ChordNotes.svelte";
-  import type { ChordOptions, Result } from "./common";
+  import { createEndlessDraw, type ChordOptions, type Result } from "./common";
   import { getLocalTimeZone, today } from "@internationalized/date";
 
   const midi = getMidiContext();
   const { pressedKeys, onDevSkip, onChord } = midi;
+  const { toaster } = getToaster();
 
   let chordsToPlay = $state<Chord[]>([]);
+  let chordOptions = $state.raw<ChordOptions[]>([]);
   let chordResults = $state<Result[]>([]);
   let currentChordIndex = $state(0);
   let settingsOpen = $state(true);
@@ -31,29 +34,38 @@
   let timedDrill = $state(false);
   let score = $state(0);
   let totalResponseTime = $state(0);
+  let drawEndlessChord = $state.raw<(() => Chord) | undefined>();
+  let endlessSolved = $state(0);
+  let endlessMissed = $state(0);
+  let playedEndlessChord = false;
+  let randomInversions = false;
 
-  const currentResult = $derived(chordResults[currentChordIndex]);
-  const sessionComplete = $derived(!settingsOpen && currentChordIndex === chordsToPlay.length);
+  const endless = $derived(drawEndlessChord !== undefined);
+  // Endless sessions keep only the previous, current, and upcoming prompts.
+  const chordOffset = $derived(endless ? Math.max(0, currentChordIndex - 1) : 0);
+  const activeIndex = $derived(currentChordIndex - chordOffset);
+  const currentResult = $derived(chordResults[activeIndex]);
+  const sessionComplete = $derived(
+    !settingsOpen && !endless && currentChordIndex === chordsToPlay.length,
+  );
   const answerRevealed = $derived(currentResult === "missed" || currentResult === "revealed");
-  const chordsSolved = $derived(chordResults.filter((result) => result === "correct").length);
+  const isMissed = (result: Result) => result !== undefined && result !== "correct";
+  const chordsSolved = $derived(
+    endless ? endlessSolved : chordResults.filter((result) => result === "correct").length,
+  );
   const chordsMissed = $derived(
-    chordResults.filter((result) => result !== undefined && result !== "correct").length,
+    endless
+      ? endlessMissed + Number(isMissed(currentResult))
+      : chordResults.filter(isMissed).length,
   );
   const averageResponseTime = $derived(
-    chordsSolved > 0 ? (totalResponseTime / chordsSolved / 1_000).toFixed(1) : undefined,
+    chordsSolved > 0 ? `${(totalResponseTime / chordsSolved / 1_000).toFixed(1)} s` : "—",
   );
 
-  let chordOptions = $derived<ChordOptions[]>(
-    chordsToPlay.map((chord) =>
-      untrack(() => ({
-        sharps: Math.random() < 0.5,
-        inversion:
-          page.params.kind === "notes" && settings.current.practice.randomInversions
-            ? Math.floor(Math.random() * chord.intervals().length)
-            : undefined,
-      })),
-    ),
-  );
+  const optionsFor = (chord: Chord): ChordOptions => ({
+    sharps: Math.random() < 0.5,
+    inversion: randomInversions ? Math.floor(Math.random() * chord.intervals().length) : undefined,
+  });
 
   let frame: number;
   let releaseMidi: (() => void) | undefined;
@@ -82,19 +94,43 @@
 
   const endPractice = () => {
     releasePractice();
+    if (endless) {
+      if (playedEndlessChord) recordPracticeDay();
+      toaster.info({
+        title: "Endless practice ended",
+        description: `Score ${score.toLocaleString()} · ${chordsSolved} solved · ${chordsMissed} missed · Avg. response ${averageResponseTime}`,
+      });
+    }
     resultsOpen = false;
     settingsOpen = true;
     currentChordIndex = 0;
     timerElapsed = 0;
     chordsToPlay = [];
+    chordOptions = [];
     chordResults = [];
     score = 0;
     totalResponseTime = 0;
+    drawEndlessChord = undefined;
+    endlessSolved = 0;
+    endlessMissed = 0;
+    playedEndlessChord = false;
   };
 
   const nextChord = () => {
-    currentChordIndex = Math.min(chordsToPlay.length, currentChordIndex + 1);
     timerElapsed = 0;
+    if (drawEndlessChord) {
+      if (currentResult === "correct") endlessSolved++;
+      if (isMissed(currentResult)) endlessMissed++;
+
+      const next = drawEndlessChord();
+      chordsToPlay = [...chordsToPlay.slice(activeIndex), next];
+      chordOptions = [...chordOptions.slice(activeIndex), optionsFor(next)];
+      chordResults = [currentResult];
+      currentChordIndex++;
+      return;
+    }
+
+    currentChordIndex = Math.min(chordsToPlay.length, currentChordIndex + 1);
     if (currentChordIndex === chordsToPlay.length) {
       releasePractice();
       resultsOpen = true;
@@ -102,8 +138,8 @@
   };
 
   const skipChord = () => {
-    if (settingsOpen || !chordsToPlay[currentChordIndex]) return;
-    chordResults[currentChordIndex] = "skipped";
+    if (settingsOpen || !chordsToPlay[activeIndex]) return;
+    chordResults[activeIndex] = "skipped";
     nextChord();
   };
 
@@ -116,13 +152,14 @@
   });
 
   $effect(() => {
-    const idx = currentChordIndex;
+    const prompt = currentChordIndex;
+    const idx = activeIndex;
     const chord = chordsToPlay[idx];
     if (settingsOpen || !chord) return;
     const startedAt = performance.now();
 
     return onChord(chord, chordOptions[idx]?.inversion, () => {
-      if (idx !== currentChordIndex) return;
+      if (prompt !== currentChordIndex || settingsOpen) return;
       if (chordResults[idx] === undefined) {
         chordResults[idx] = "correct";
         const elapsed = performance.now() - startedAt;
@@ -131,6 +168,7 @@
         score += Math.round(100 * 2 ** (-Math.max(0, elapsed - 1_000) / 4_000));
       }
 
+      if (endless) playedEndlessChord = true;
       nextChord();
     });
   });
@@ -138,22 +176,27 @@
   // check if timed out
   $effect(() => {
     if (!timerStopped && timerElapsed >= timerDuration) {
-      chordResults[currentChordIndex] = "missed";
+      chordResults[activeIndex] = "missed";
     }
   });
 
-  // check if complete
+  const recordPracticeDay = () => {
+    const date = today(getLocalTimeZone()).toString();
+    if (!user.current.daysPracticed.includes(date)) {
+      user.current.daysPracticed.push(date);
+    }
+  };
+
   $effect(() => {
-    if (sessionComplete) {
-      // TODO: convert to/from set somewhere to avoid duplicates
-      const date = today(getLocalTimeZone()).toString();
-      if (!user.current.daysPracticed.includes(date)) {
-        user.current.daysPracticed.push(date);
-      }
-    }
+    if (sessionComplete) recordPracticeDay();
   });
 
-  const onStart = () => {
+  const onStart = (chords: Chord[], startEndless: boolean) => {
+    randomInversions = page.params.kind === "notes" && settings.current.practice.randomInversions;
+    const draw = startEndless ? createEndlessDraw(chords) : undefined;
+    drawEndlessChord = draw;
+    chordsToPlay = draw ? [draw(), draw()] : chords;
+    chordOptions = chordsToPlay.map(optionsFor);
     releaseMidi = midi.captureInput("practice", endPractice);
     timedDrill = settings.current.practice.timerEnabled;
     timerStopped = !timedDrill;
@@ -163,14 +206,20 @@
 </script>
 
 {#if settingsOpen}
-  <LeadSheetSettings bind:chordsToPlay onSubmit={onStart} />
+  <LeadSheetSettings onSubmit={onStart} />
 {:else}
   <div class="relative flex h-full max-h-full flex-col justify-between gap-4">
     <div class="max-h-full min-h-0 max-w-full min-w-0 shrink-0">
       {#if page.params.kind === "symbols"}
-        <ChordSymbols {currentChordIndex} {chordsToPlay} {chordResults} {chordOptions} />
+        <ChordSymbols
+          currentChordIndex={activeIndex}
+          {chordOffset}
+          {chordsToPlay}
+          {chordResults}
+          {chordOptions}
+        />
       {:else if page.params.kind === "notes"}
-        <ChordNotes {currentChordIndex} {chordsToPlay} {chordResults} {chordOptions} />
+        <ChordNotes currentChordIndex={activeIndex} {chordsToPlay} {chordResults} {chordOptions} />
       {:else}
         <div class="p-4">
           <div
@@ -214,25 +263,31 @@
         </label>
       {/if}
 
-      <Progress
-        value={currentChordIndex}
-        max={chordsToPlay.length}
-        class="flex-row items-center gap-4"
-      >
-        <Progress.Label class="text-xs">
-          Progress: {((currentChordIndex / chordsToPlay.length) * 100).toFixed(0)}%
-        </Progress.Label>
-        <Progress.Track>
-          <Progress.Range class={sessionComplete ? "bg-success-500" : "bg-primary-500"} />
-        </Progress.Track>
-      </Progress>
+      {#if !endless}
+        <Progress
+          value={currentChordIndex}
+          max={chordsToPlay.length}
+          class="flex-row items-center gap-4"
+        >
+          <Progress.Label class="text-xs">
+            Progress: {((currentChordIndex / chordsToPlay.length) * 100).toFixed(0)}%
+          </Progress.Label>
+          <Progress.Track>
+            <Progress.Range class={sessionComplete ? "bg-success-500" : "bg-primary-500"} />
+          </Progress.Track>
+        </Progress>
+      {/if}
 
       <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs">
         <span class="font-semibold">Score {score}</span>
-        <span class="text-success-500">{chordsSolved}/{chordsToPlay.length} chords solved</span>
+        <span class="text-success-500">
+          {endless
+            ? `${chordsSolved} solved`
+            : `${chordsSolved}/${chordsToPlay.length} chords solved`}
+        </span>
         <span class="text-error-500">{chordsMissed} missed</span>
         <span>
-          Avg. response {averageResponseTime === undefined ? "—" : `${averageResponseTime} s`}
+          Avg. response {averageResponseTime}
         </span>
       </div>
 
@@ -252,7 +307,7 @@
               <button
                 type="button"
                 class="btn btn-sm preset-outlined-surface-500"
-                onclick={() => (chordResults[currentChordIndex] = "revealed")}
+                onclick={() => (chordResults[activeIndex] = "revealed")}
               >
                 Show answer
               </button>
@@ -276,9 +331,9 @@
       {/if}
     </div>
 
-    {#if settings.current.practice.showPianoRoll || (answerRevealed && chordsToPlay[currentChordIndex])}
-      {@const chord = chordsToPlay[currentChordIndex]}
-      {@const options = chordOptions[currentChordIndex]}
+    {#if settings.current.practice.showPianoRoll || (answerRevealed && chordsToPlay[activeIndex])}
+      {@const chord = chordsToPlay[activeIndex]}
+      {@const options = chordOptions[activeIndex]}
       <div class="relative flex max-h-2/5 min-h-0 items-center justify-center">
         <PianoRoll
           class="h-full"
@@ -329,7 +384,7 @@
       <div>
         <dt class="text-surface-600-400 text-sm">Avg. response</dt>
         <dd class="mt-1 text-xl font-semibold tabular-nums">
-          {averageResponseTime === undefined ? "—" : `${averageResponseTime} s`}
+          {averageResponseTime}
         </dd>
       </div>
     </dl>

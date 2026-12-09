@@ -33,6 +33,7 @@ export const midiShortcuts = {
     random: FSharp,
     none: GSharp,
     count: { decrease: F, increase: G },
+    endless: [D, ASharp],
     inversions: [D, E],
     clef: { decrease: [D, FSharp], increase: [D, GSharp] },
     timer: [D, B],

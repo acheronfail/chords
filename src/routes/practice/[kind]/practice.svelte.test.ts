@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
+import { getLocalTimeZone, today } from "@internationalized/date";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { shuffle } from "#lib/array.ts";
 import { chordsByName } from "#lib/chords.ts";
-import { settings } from "#lib/svelte/stores.svelte.ts";
+import { settings, user } from "#lib/svelte/stores.svelte.ts";
 import Practice from "./practice.test-fixture.svelte";
 
 vi.mock("$app/state", () => ({ page: { params: { kind: "symbols" } } }));
@@ -29,6 +30,7 @@ beforeEach(() => {
     }),
   );
   settings.reset();
+  user.current = { daysPracticed: [] };
   settings.current.practice.chordCount = 5;
   vi.mocked(shuffle).mockReturnValue(
     ["C Major 7", "C Major", "C Major", "C Major", "C Major"].map((name) => chordsByName.get(name)),
@@ -113,4 +115,82 @@ test("the countdown uses the same score and reveals a miss when it expires", asy
   expect(screen.getByText("1/5 chords solved")).toBeInTheDocument();
   expect(screen.getByText("Score 50")).toBeInTheDocument();
   expect(screen.getByText("Avg. response 5.0 s")).toBeInTheDocument();
+});
+
+test("endless practice keeps the preview through a refill and shows its score on exit", async () => {
+  settings.current.practice.timerEnabled = false;
+  settings.current.practice.chordCount = 4;
+  vi.mocked(shuffle)
+    .mockImplementationOnce((pool) => [...pool])
+    .mockImplementationOnce(([first, ...rest]) => [...rest, first]);
+  vi.spyOn(Math, "random").mockReturnValue(0.99);
+  let time = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => time);
+
+  render(Practice);
+  const begin = () => screen.getByRole("button", { name: /begin/i });
+  const count = () => screen.getByRole("spinbutton", { name: /number of chords/i });
+  expect(begin()).toBeDisabled();
+  await fireEvent.click(screen.getByRole("checkbox", { name: /endless practice/i }));
+  expect(count()).toBeDisabled();
+  expect(begin()).toBeEnabled();
+  await fireEvent.click(begin());
+  expect(screen.queryByText(/Progress:/)).not.toBeInTheDocument();
+
+  const current = () => document.querySelector(".text-4xl");
+  const roots = new Set<string>();
+  for (let index = 0; index < 11; index++) {
+    roots.add(current()!.textContent!.trim());
+    await fireEvent.click(screen.getByRole("button", { name: "Skip chord" }));
+  }
+  expect(current()).toHaveTextContent(/^C$/);
+  expect(roots.size).toBe(11);
+  expect(roots.has("C")).toBe(false);
+
+  const preview = current()?.parentElement?.nextElementSibling;
+  expect(preview).toHaveTextContent(/^B$/);
+  time += 5_000;
+  await playChord(cMajor);
+  expect(current()?.parentElement).toBe(preview);
+  expect(screen.getByText("Score 50")).toBeInTheDocument();
+  expect(screen.getByText("1 solved")).toBeInTheDocument();
+  expect(screen.getByText("11 missed")).toBeInTheDocument();
+  await releaseChord(cMajor);
+
+  await fireEvent.click(screen.getByRole("button", { name: "End practice" }));
+  expect(begin()).toBeEnabled();
+  expect(
+    screen.getByText("Score 50 · 1 solved · 11 missed · Avg. response 5.0 s"),
+  ).toBeInTheDocument();
+  expect(user.current.daysPracticed).toEqual([today(getLocalTimeZone()).toString()]);
+  await fireEvent.click(screen.getByRole("checkbox", { name: /endless practice/i }));
+  expect(count()).toHaveValue(4);
+  expect(begin()).toBeDisabled();
+});
+
+test("ending a timed endless drill by MIDI credits a late match but a timeout alone earns no day", async () => {
+  vi.useFakeTimers({ toFake: ["performance", "requestAnimationFrame", "cancelAnimationFrame"] });
+  vi.mocked(shuffle).mockImplementation((pool) => [...pool].reverse());
+  settings.current.practice.endless = true;
+  settings.current.practice.timerDuration = 100;
+  render(Practice);
+
+  const begin = () => screen.getByRole("button", { name: /begin/i });
+  await fireEvent.click(begin());
+  await vi.advanceTimersByTimeAsync(150);
+  expect(screen.getByText("1 missed")).toBeInTheDocument();
+  await fireEvent.click(screen.getByRole("button", { name: "End practice" }));
+  expect(user.current.daysPracticed).toEqual([]);
+
+  await fireEvent.click(begin());
+  await vi.advanceTimersByTimeAsync(150);
+  await playChord(cMajor);
+  await releaseChord(cMajor);
+  const endGesture = ["a", "s", "d", "f", "g", "h", "j"];
+  await playChord(endGesture);
+  await releaseChord(endGesture);
+
+  expect(begin()).toBeEnabled();
+  expect(screen.getAllByText("Score 0 · 0 solved · 1 missed · Avg. response —")).toHaveLength(2);
+  expect(user.current.daysPracticed).toEqual([today(getLocalTimeZone()).toString()]);
 });

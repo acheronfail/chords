@@ -13,7 +13,7 @@
 - [x] include player stats, with things like "daily streaks, high scores, etc"
 - [x] refactor `$effect` blocks in practice (move logic into midi context)
 - [x] fix inversions changing when sidebar toggled
-- [ ] endless option for practice
+- [x] endless option for practice
 - [ ] support key signatures in practice notes
   - (`stave.setKeySignature`; but will have to adjust the note names to be in the right key)
 - [x] score response speed during practice, with the countdown available as an optional drill
