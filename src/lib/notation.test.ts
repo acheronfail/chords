@@ -1,6 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { ChordKind, chordsByKinds } from "./chords";
-import { easyScoreNote, keySignatures, noteLabel, spellChord } from "./notation";
+import {
+  easyScoreNote,
+  keySignatures,
+  noteLabel,
+  spellChord,
+  spellChordFromRoot,
+} from "./notation";
+
+describe("reference spelling", () => {
+  it("spells the same piano keys according to the selected root", () => {
+    const chord = chordsByKinds([ChordKind.Major7]).find(({ root }) => root === 1)!;
+    const sharps = spellChordFromRoot(chord, true);
+    const flats = spellChordFromRoot(chord, false);
+
+    expect(sharps.map(noteLabel)).toEqual(["C♯", "E♯", "G♯", "B♯"]);
+    expect(flats.map(noteLabel)).toEqual(["D♭", "F", "A♭", "C"]);
+    expect(sharps.map(({ pitch }) => pitch)).toEqual(flats.map(({ pitch }) => pitch));
+  });
+});
 
 describe("staff spelling", () => {
   it("uses chord degrees for chromatic notes and added sixths", () => {

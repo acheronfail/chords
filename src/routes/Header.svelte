@@ -33,6 +33,8 @@
         return "Practice - Chord Symbols";
       case routes.practiceNotes:
         return "Practice - Sheet Music";
+      case routes.chordReference:
+        return "Chord Reference";
       case routes.midiDebug:
         return "MIDI Debugger";
       default: {
@@ -50,7 +52,7 @@
 <Settings bind:open={settingsOpen} />
 
 <AppBar class="sticky top-0 z-40 {classes}">
-  <AppBar.Toolbar class="grid-cols-[auto_1fr_auto]">
+  <AppBar.Toolbar class="grid-cols-[auto_minmax(0,1fr)_auto] max-sm:gap-2 max-sm:px-2">
     <AppBar.Lead class="flex items-center gap-2">
       <button
         type="button"
@@ -72,17 +74,18 @@
       {#if page.url.pathname !== routes.home}
         <a
           href={routes.home}
+          aria-label="Back to home"
           class="btn preset-outlined-surface-500"
           {...midiControl(midiShortcuts.back)}
         >
           <ArrowLeftIcon />
-          <span>back</span>
+          <span class="hidden sm:inline">back</span>
           <MidiHint shortcut={midiShortcuts.back} />
         </a>
       {/if}
     </AppBar.Lead>
     <AppBar.Headline class="flex items-center justify-center">
-      <h1 class="text-lg font-bold">{title}</h1>
+      <h1 class="text-center text-sm leading-tight font-bold wrap-anywhere sm:text-lg">{title}</h1>
     </AppBar.Headline>
     <AppBar.Trail>
       <button

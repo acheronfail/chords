@@ -16,4 +16,4 @@
 - [x] endless option for practice
 - [x] support key signatures in practice notes
 - [x] score response speed during practice, with the countdown available as an optional drill
-- [ ] content for learning chords?
+- [x] add a chord reference with theory and piano examples

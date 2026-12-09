@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { Music4Icon, PianoIcon, TriangleAlertIcon, type LucideIcon } from "@lucide/svelte";
+  import {
+    BookOpenIcon,
+    Music4Icon,
+    PianoIcon,
+    TriangleAlertIcon,
+    type LucideIcon,
+  } from "@lucide/svelte";
   import { fade } from "svelte/transition";
 
   import { routes } from "#lib/routes.ts";
@@ -35,6 +41,14 @@
       kind: "Practise Chords",
       title: "Sheet Music",
       description: "Practise your ability to recognise and play chords when notated on a staff.",
+    },
+    {
+      href: routes.chordReference,
+      shortcut: midiShortcuts.home.chordReference,
+      icon: BookOpenIcon,
+      kind: "Learn Chords",
+      title: "Chord Reference",
+      description: "Look up chord symbols, see which keys to play, and learn what the names mean.",
     },
   ];
 </script>
@@ -98,7 +112,7 @@
   </div>
 {/if}
 
-<div class="grid w-full grid-cols-2 gap-4 p-4">
+<div class="grid w-full grid-cols-1 gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
   {#each cards as props}
     {@render card(props)}
   {/each}

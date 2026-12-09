@@ -13,7 +13,7 @@ export default defineConfig({
       },
       adapter: adapter(),
       prerender: {
-        entries: ["/", "/midi-debug", "/practice/symbols", "/practice/notes"],
+        entries: ["/", "/midi-debug", "/practice/symbols", "/practice/notes", "/chord-reference"],
       },
     }),
   ],

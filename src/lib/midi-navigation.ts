@@ -11,7 +11,8 @@ export const midiShortcuts = {
   back: A,
   sidebar: ASharp,
   settings: DSharp,
-  home: { symbols: FSharp, notes: GSharp },
+  home: { symbols: FSharp, notes: GSharp, chordReference: B },
+  chordReference: { root: { decrease: F, increase: G } },
   calendar: {
     previousMonth: C,
     today: CSharp,
