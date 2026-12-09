@@ -4,6 +4,8 @@
     ArrowLeftIcon,
     PanelRightCloseIcon,
     PanelRightOpenIcon,
+    PanelTopCloseIcon,
+    PanelTopOpenIcon,
     SettingsIcon,
   } from "@lucide/svelte";
   import { AppBar } from "@skeletonlabs/skeleton-svelte";
@@ -59,9 +61,11 @@
         onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
       >
         {#if sidebarCollapsed}
-          <PanelRightCloseIcon />
+          <PanelTopOpenIcon class="md:hidden" />
+          <PanelRightCloseIcon class="hidden md:block" />
         {:else}
-          <PanelRightOpenIcon />
+          <PanelTopCloseIcon class="md:hidden" />
+          <PanelRightOpenIcon class="hidden md:block" />
         {/if}
         <MidiHint shortcut={midiShortcuts.sidebar} />
       </button>

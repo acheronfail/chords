@@ -62,8 +62,14 @@
     },
   );
 
-  // TODO: when parent grid breakpoint is hit the X axis transition doesn't make sense
-  const axis = "x";
+  function slideSidebar(node: HTMLElement) {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return { duration: 0 };
+    }
+
+    const axis = getComputedStyle(node).getPropertyValue("--sidebar-slide-axis").trim();
+    return slide(node, { axis: axis === "x" ? "x" : "y" });
+  }
 </script>
 
 {#snippet stat(
@@ -99,7 +105,7 @@
 
 {#if !collapsed}
   <aside
-    transition:slide={{ axis }}
+    transition:slideSidebar
     class="bg-surface-900 border-r-surface-800 flex h-full flex-col justify-between border-r-1 p-2"
   >
     <div class="flex flex-col items-center justify-center gap-2">

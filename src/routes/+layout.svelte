@@ -40,7 +40,7 @@
     <MidiNavigation />
 
     <div
-      class="grid h-full max-h-full min-h-0 max-w-full min-w-0 grid-cols-1 md:grid-cols-[auto_1fr]"
+      class="grid h-full max-h-full min-h-0 max-w-full min-w-0 grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] md:grid-cols-[auto_1fr] md:[--sidebar-slide-axis:x]"
     >
       <div class="h-full" inert={settings.current.sidebarCollapsed}>
         <Sidebar bind:collapsed={settings.current.sidebarCollapsed} />
