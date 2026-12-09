@@ -93,10 +93,11 @@ test("scores fresh solves by response time and gives skips and reveals zero poin
   const date = today(getLocalTimeZone()).toString();
   localStorage.setItem("user_v0", JSON.stringify({ daysPracticed: [date] }));
   const { container } = render(Practice, { showCalendar: true });
-  const todayCell = container.querySelector<HTMLElement>("[data-bits-day][data-today]")!;
-  await fireEvent.focus(todayCell);
-  expect(await screen.findByText("Practised on this day")).toBeInTheDocument();
-  await fireEvent.blur(todayCell);
+  const todayCell = () => container.querySelector<HTMLElement>("[data-bits-day][data-today]")!;
+  expect(todayCell().querySelector("svg")).toBeInTheDocument();
+  await fireEvent.focus(todayCell());
+  expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+  await fireEvent.blur(todayCell());
   await fireEvent.click(screen.getByRole("button", { name: /begin/i }));
 
   expect(screen.queryByText("Time remaining:")).not.toBeInTheDocument();
@@ -141,7 +142,7 @@ test("scores fresh solves by response time and gives skips and reveals zero poin
   await fireEvent.click(within(reopened).getByRole("button", { name: /back to setup/i }));
   expect(screen.getByRole("button", { name: /begin/i })).toBeInTheDocument();
   expect(user.current).toEqual({ daysPracticed: [date], dailyScores: { [date]: 152 } });
-  await fireEvent.focus(todayCell);
+  await fireEvent.focus(todayCell());
   expect(await screen.findByText("152 points earned")).toBeInTheDocument();
 });
 
@@ -227,7 +228,7 @@ test("ending a timed endless drill by MIDI credits a late match but a timeout al
   vi.mocked(shuffle).mockImplementation((pool) => [...pool].reverse());
   settings.current.practice.endless = true;
   settings.current.practice.timerDuration = 100;
-  render(Practice);
+  const { container } = render(Practice, { showCalendar: true });
 
   const begin = () => screen.getByRole("button", { name: /begin/i });
   await fireEvent.click(begin());
@@ -249,4 +250,6 @@ test("ending a timed endless drill by MIDI credits a late match but a timeout al
   expect(screen.getAllByText("Score 0 · 0 solved · 1 missed · Avg. response —")).toHaveLength(2);
   const date = today(getLocalTimeZone()).toString();
   expect(user.current).toEqual({ daysPracticed: [date], dailyScores: { [date]: 0 } });
+  await fireEvent.focus(container.querySelector<HTMLElement>("[data-bits-day][data-today]")!);
+  expect(await screen.findByText("0 points earned")).toBeInTheDocument();
 });

@@ -140,12 +140,10 @@
                           {/if}
                         </Calendar.Day>
                       {/snippet}
-                      {#if hasPracticed}
+                      {#if dailyScore !== undefined}
                         <Tooltip
                           trigger={day}
-                          content={dailyScore === undefined
-                            ? "Practised on this day"
-                            : `${dailyScore.toLocaleString()} points earned`}
+                          content={`${dailyScore.toLocaleString()} points earned`}
                         />
                       {:else}
                         {@render day()}
