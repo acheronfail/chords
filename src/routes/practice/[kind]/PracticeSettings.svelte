@@ -1,6 +1,13 @@
 <script lang="ts">
   import { Switch } from "@skeletonlabs/skeleton-svelte";
-  import { Chord, ChordKind, ChordNames, chordsByKinds, Clef } from "#lib/chords.ts";
+  import {
+    chordDefinitions,
+    chordKinds,
+    chordsByKinds,
+    Clef,
+    type Chord,
+    type ChordKind,
+  } from "#lib/chords.ts";
   import { shuffle } from "#lib/array.ts";
   import MidiHint from "#lib/components/MidiHint.svelte";
   import { availableMidiAdjustment, midiControl, midiShortcuts } from "#lib/midi-navigation.ts";
@@ -13,7 +20,6 @@
   const minChordCount = 5;
   const minTimerDuration = 100;
   const clefs = Object.values(Clef);
-  const values = Object.values(ChordKind).filter((v) => typeof v === "number");
 
   let kinds: ReadonlySet<ChordKind> = $derived(new Set(settings.current.practice.chordKinds));
   let kindsValid = $derived(kinds.size > 0);
@@ -23,7 +29,7 @@
   let timerValid = $derived(settings.current.practice.timerDuration >= minTimerDuration);
   let valid = $derived((endless || countValid) && kindsValid && (!timerEnabled || timerValid));
   let beginShortcut = $derived(valid ? shortcuts.begin : undefined);
-  let allShortcut = $derived(kinds.size < values.length ? shortcuts.all : undefined);
+  let allShortcut = $derived(kinds.size < chordKinds.length ? shortcuts.all : undefined);
   let noneShortcut = $derived(kindsValid ? shortcuts.none : undefined);
   let countAdjustment = $derived(
     endless
@@ -70,13 +76,13 @@
   const allChords = () => {
     const practice = settings.current.practice;
     const selected = new Set(practice.chordKinds);
-    if (selected.size === values.length) return;
+    if (selected.size === chordKinds.length) return;
 
-    practice.chordKinds = [...new Set([...selected, ...values])];
+    practice.chordKinds = [...new Set([...selected, ...chordKinds])];
   };
   const randomiseChords = () => {
-    const count = Math.floor(Math.random() * values.length) + 1;
-    settings.current.practice.chordKinds = shuffle(values).slice(0, count);
+    const count = Math.floor(Math.random() * chordKinds.length) + 1;
+    settings.current.practice.chordKinds = shuffle(chordKinds).slice(0, count);
   };
 
   const submit = (event: SubmitEvent) => {
@@ -136,17 +142,16 @@
         </div>
       </div>
       <div class="grid grid-cols-2 gap-1">
-        {#each Object.entries(ChordNames) as [kind, [name]]}
-          {@const k = Number(kind) as ChordKind}
-          {@const shortcut = shortcuts.chords[k]}
+        {#each chordKinds as kind (kind)}
+          {@const shortcut = shortcuts.chords[kind]}
           <Switch
             class="flex cursor-pointer items-center gap-2 select-none"
-            checked={kinds.has(k)}
-            onCheckedChange={({ checked }) => setChordKind(k, checked)}
+            checked={kinds.has(kind)}
+            onCheckedChange={({ checked }) => setChordKind(kind, checked)}
           >
             <Switch.Control><Switch.Thumb /></Switch.Control>
             <Switch.Label class="flex flex-wrap items-center gap-1 text-base">
-              {name}
+              {chordDefinitions[kind].name}
               <MidiHint {shortcut} />
             </Switch.Label>
             <Switch.HiddenInput {...midiControl(shortcut)} />

@@ -1,4 +1,4 @@
-import { ChordKind, midiNumberToNoteName, type Chord } from "./chords";
+import { midiNumberToNoteName, type Chord } from "./chords";
 
 const signatureAccidentals = {
   C: 0,
@@ -43,18 +43,26 @@ export function keySignatureLabel(key: KeySignature): string {
 const accidentalFor = (pitch: number, letterIndex: number) =>
   ((pitch - naturalPitches[letterIndex] + 18) % 12) - 6;
 
-function spellChordTones(chord: Chord, pitches: number[], rootIndex: number): SpelledNote[] {
+function spellChordTones(degrees: number[], pitches: number[], rootIndex: number): SpelledNote[] {
   return pitches.map((pitch, i) => {
-    const degreeOffset = chord.kind === ChordKind.Major6 && i === 3 ? 5 : i * 2;
-    const letterIndex = (rootIndex + degreeOffset) % letters.length;
+    const letterIndex = (rootIndex + degrees[i] - 1) % letters.length;
     return { pitch, letter: letters[letterIndex], accidental: accidentalFor(pitch, letterIndex) };
   });
 }
 
-export function spellChordFromRoot(chord: Chord, sharps: boolean): SpelledNote[] {
+function spellInversion(chord: Chord, notes: SpelledNote[], inversion: number): SpelledNote[] {
+  if (inversion === 0) return notes;
+  const notesByPitchClass = new Map(notes.map((note) => [note.pitch % 12, note]));
+  return chord
+    .inversion(inversion)
+    .map((pitch) => ({ ...notesByPitchClass.get(pitch % 12)!, pitch }));
+}
+
+export function spellChordFromRoot(chord: Chord, sharps: boolean, inversion = 0): SpelledNote[] {
   const root = midiNumberToNoteName(chord.root, { sharps });
   const rootIndex = letters.findIndex((letter) => root.startsWith(letter));
-  return spellChordTones(chord, chord.inversion(0), rootIndex);
+  const notes = spellChordTones(chord.degrees(), chord.inversion(0), rootIndex);
+  return spellInversion(chord, notes, inversion);
 }
 
 export function spellChord(chord: Chord, key: KeySignature, inversion = 0): SpelledNote[] {
@@ -63,11 +71,12 @@ export function spellChord(chord: Chord, key: KeySignature, inversion = 0): Spel
   const inSignature = ({ letter, accidental }: SpelledNote) =>
     accidental === (signatureLetters.includes(letter) ? Math.sign(count) : 0);
   const pitches = chord.inversion(0);
+  const degrees = chord.degrees();
 
   const candidates = letters.flatMap((_, rootIndex) => {
     if (Math.abs(accidentalFor(chord.root, rootIndex)) > 1) return [];
 
-    const notes = spellChordTones(chord, pitches, rootIndex);
+    const notes = spellChordTones(degrees, pitches, rootIndex);
 
     if (notes.some(({ accidental }) => Math.abs(accidental) > 2)) return [];
 
@@ -91,10 +100,7 @@ export function spellChord(chord: Chord, key: KeySignature, inversion = 0): Spel
       a.rootAccidental - b.rootAccidental,
   );
 
-  return chord.inversion(inversion).map((pitch, i) => ({
-    ...notes[(inversion + i) % notes.length],
-    pitch,
-  }));
+  return spellInversion(chord, notes, inversion);
 }
 
 export function noteLabel({ letter, accidental }: SpelledNote): string {

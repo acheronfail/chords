@@ -137,9 +137,16 @@
     const minimumWidth = Math.ceil(
       stave.getNoteStartX() - stave.getX() + musicWidth + Stave.defaultPadding,
     );
-    if (minimumWidth > staveWidth) {
-      system.setWidth(minimumWidth);
-      factory.getContext().resize(minimumWidth + outsideStaff, height);
+    // Leave room for stems above the staff when an extension reaches a high ledger line.
+    const stemTop = Math.min(
+      ...notes.filter((note) => note.hasStem()).map((note) => note.getStemExtents().topY),
+    );
+    const headroom = Math.max(0, Math.ceil(padding - stemTop));
+    if (headroom > 0) system.setY(system.getY() + headroom);
+    if (minimumWidth > staveWidth || headroom > 0) {
+      const renderWidth = Math.max(minimumWidth, staveWidth);
+      system.setWidth(renderWidth);
+      factory.getContext().resize(renderWidth + outsideStaff, height + headroom);
     }
 
     // close off either side of the bar

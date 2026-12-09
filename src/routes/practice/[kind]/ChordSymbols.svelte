@@ -31,17 +31,18 @@
   use:autoAnimate={{ duration: 100 }}
   ontransitionstart={() => transitionCounter++}
   ontransitionend={() => transitionCounter--}
-  class="m-auto flex h-[200px] w-2/3 flex-row items-center justify-between gap-10"
+  class="m-auto grid h-[200px] w-full grid-cols-[1fr_2fr_1fr] items-center gap-2 px-2 sm:w-5/6 sm:gap-4"
 >
   {#each carouselItems as index (index + chordOffset)}
-    <div class="min-w-[10em] text-center">
+    <div class="min-w-0 text-center">
       <div
-        class="flex items-center justify-center font-bold whitespace-nowrap transition-all duration-100"
+        class="font-bold wrap-anywhere transition-all duration-100"
         class:text-error-500={chordResults[index] !== undefined &&
           chordResults[index] !== "correct"}
         class:text-success-500={chordResults[index] === "correct"}
         class:text-surface-500={index > currentChordIndex}
         class:text-4xl={index === currentChordIndex}
+        class:max-sm:text-2xl={index === currentChordIndex}
       >
         {#if chordsToPlay[index]}
           {chordsToPlay[index].shortName({ sharps: chordOptions[index].sharps })}

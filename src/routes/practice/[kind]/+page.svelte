@@ -13,7 +13,7 @@
   import { settings, user } from "#lib/svelte/stores.svelte.ts";
   import MidiHint from "#lib/components/MidiHint.svelte";
   import PianoRoll from "#lib/components/PianoRoll.svelte";
-  import { noteLabel, spellChord, type KeySignature } from "#lib/notation.ts";
+  import { noteLabel, spellChord, spellChordFromRoot, type KeySignature } from "#lib/notation.ts";
 
   import LeadSheetSettings from "./PracticeSettings.svelte";
   import ChordSymbols from "./ChordSymbols.svelte";
@@ -68,6 +68,14 @@
     sharps: Math.random() < 0.5,
     inversion: randomInversions ? Math.floor(Math.random() * chord.intervals().length) : undefined,
   });
+
+  function pianoPressedKeys(answerBass?: number) {
+    if (answerBass === undefined || pressedKeys.size === 0) {
+      return new Set(Array.from(pressedKeys, (pitch) => pitch % 24));
+    }
+    const octaveOffset = 12 * Math.round((Math.min(...pressedKeys) - answerBass) / 12);
+    return new Set(Array.from(pressedKeys, (pitch) => pitch - octaveOffset));
+  }
 
   let frame: number;
   let releaseMidi: (() => void) | undefined;
@@ -344,19 +352,22 @@
       {@const chord = chordsToPlay[activeIndex]}
       {@const options = chordOptions[activeIndex]}
       {@const answerNotes =
-        answerRevealed && chord && page.params.kind === "notes"
-          ? spellChord(chord, keySignature, options?.inversion)
+        answerRevealed && chord
+          ? page.params.kind === "notes"
+            ? spellChord(chord, keySignature, options?.inversion)
+            : spellChordFromRoot(chord, options?.sharps ?? false)
           : []}
+      {@const answerLabels = new Map(answerNotes.map((note) => [note.pitch, noteLabel(note)]))}
       <div class="relative flex max-h-2/5 min-h-0 items-center justify-center">
         <PianoRoll
           class="h-full"
           showSharps={options?.sharps}
           showNames={settings.current.practice.showPianoRollNotes}
-          highlightedKeys={new Set(answerRevealed ? chord?.inversion(options?.inversion ?? 0) : [])}
-          keyLabels={new Map(answerNotes.map((note) => [note.pitch, noteLabel(note)]))}
-          pressedKeys={new Set(pressedKeys.values().map((x) => x % 24))}
+          highlightedKeys={new Set(answerLabels.keys())}
+          keyLabels={answerLabels}
+          pressedKeys={pianoPressedKeys(answerNotes[0]?.pitch)}
           minKey={0}
-          maxKey={24}
+          maxKey={Math.max(24, answerNotes.at(-1)?.pitch ?? 0)}
         />
       </div>
     {/if}

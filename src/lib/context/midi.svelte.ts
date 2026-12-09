@@ -171,16 +171,18 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
   $effect(() => {
     if (capture?.mode !== "practice") return;
     const chordKey = createChordMapKey(pressedKeys);
-    const keyIntervals = intervals(Array.from(pressedKeys).sort((a, b) => a - b));
+    const played = Array.from(pressedKeys).sort((a, b) => a - b);
+    const keyIntervals = intervals(played);
 
     untrack(() => {
       chordListeners.forEach(({ chord, inversion, fn, firstNoteOn }) => {
         if (noteOnCount < firstNoteOn) return;
-        const matches =
-          inversion === undefined
-            ? chordsByNotes.get(chordKey)?.includes(chord)
-            : keysMatch(keyIntervals, intervals(chord.inversion(inversion)));
-        if (matches) fn();
+        if (inversion === undefined) {
+          if (chordsByNotes.get(chordKey)?.includes(chord)) fn();
+          return;
+        }
+        const expected = chord.inversion(inversion);
+        if (played[0] % 12 === expected[0] && keysMatch(keyIntervals, intervals(expected))) fn();
       });
     });
   });

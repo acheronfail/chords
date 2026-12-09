@@ -17,6 +17,7 @@ export enum Clef {
   Bass = "bass",
 }
 
+// Practice settings store these numeric values. Add new kinds at the end.
 export enum ChordKind {
   Major,
   Minor,
@@ -29,21 +30,107 @@ export enum ChordKind {
   HalfDiminished7,
   Augmented7,
   Major6,
+  Sus2,
+  Sus4,
+  Dominant7Sus4,
+  Add9,
+  MinorAdd9,
+  Major69,
+  Minor6,
+  MinorMajor7,
+  Dominant9,
+  Major9,
+  Minor9,
+  Minor11,
+  Dominant13,
+  Dominant7Flat9,
+  Dominant7Sharp9,
+  Dominant7Sharp5,
 }
 
-export const ChordNames: Record<ChordKind, [string, string]> = {
-  [ChordKind.Major]: ["Major", ""],
-  [ChordKind.Minor]: ["Minor", "m"],
-  [ChordKind.Diminished]: ["Diminished", "dim"],
-  [ChordKind.Augmented]: ["Augmented", "aug"],
-  [ChordKind.Dominant7]: ["Dominant 7", "7"],
-  [ChordKind.Major7]: ["Major 7", "maj7"],
-  [ChordKind.Minor7]: ["Minor 7", "m7"],
-  [ChordKind.Diminished7]: ["Diminished 7", "dim7"],
-  [ChordKind.HalfDiminished7]: ["Half Diminished 7", "-7"],
-  [ChordKind.Augmented7]: ["Augmented 7", "aug7"],
-  [ChordKind.Major6]: ["Major 6", "6"],
+type ChordTone = number | readonly [degree: number, alteration: -2 | -1 | 1];
+type ChordDefinition = { name: string; suffix: string; tones: readonly ChordTone[] };
+
+const flatThird = [3, -1] as const;
+const flatFifth = [5, -1] as const;
+const sharpFifth = [5, 1] as const;
+const flatSeventh = [7, -1] as const;
+
+export const chordDefinitions: Record<ChordKind, ChordDefinition> = {
+  [ChordKind.Major]: { name: "Major", suffix: "", tones: [1, 3, 5] },
+  [ChordKind.Minor]: { name: "Minor", suffix: "m", tones: [1, flatThird, 5] },
+  [ChordKind.Diminished]: { name: "Diminished", suffix: "dim", tones: [1, flatThird, flatFifth] },
+  [ChordKind.Augmented]: { name: "Augmented", suffix: "aug", tones: [1, 3, sharpFifth] },
+  [ChordKind.Dominant7]: { name: "Dominant 7", suffix: "7", tones: [1, 3, 5, flatSeventh] },
+  [ChordKind.Major7]: { name: "Major 7", suffix: "maj7", tones: [1, 3, 5, 7] },
+  [ChordKind.Minor7]: { name: "Minor 7", suffix: "m7", tones: [1, flatThird, 5, flatSeventh] },
+  [ChordKind.Diminished7]: {
+    name: "Diminished 7",
+    suffix: "dim7",
+    tones: [1, flatThird, flatFifth, [7, -2]],
+  },
+  [ChordKind.HalfDiminished7]: {
+    name: "Half-Diminished 7",
+    suffix: "m7(♭5)",
+    tones: [1, flatThird, flatFifth, flatSeventh],
+  },
+  [ChordKind.Augmented7]: {
+    name: "Augmented Major 7",
+    suffix: "maj7(♯5)",
+    tones: [1, 3, sharpFifth, 7],
+  },
+  [ChordKind.Major6]: { name: "Major 6", suffix: "6", tones: [1, 3, 5, 6] },
+  [ChordKind.Sus2]: { name: "Suspended 2nd", suffix: "sus2", tones: [1, 2, 5] },
+  [ChordKind.Sus4]: { name: "Suspended 4th", suffix: "sus4", tones: [1, 4, 5] },
+  [ChordKind.Dominant7Sus4]: {
+    name: "Dominant 7 Sus4",
+    suffix: "7sus4",
+    tones: [1, 4, 5, flatSeventh],
+  },
+  [ChordKind.Add9]: { name: "Major Add9", suffix: "add9", tones: [1, 3, 5, 9] },
+  [ChordKind.MinorAdd9]: { name: "Minor Add9", suffix: "m(add9)", tones: [1, flatThird, 5, 9] },
+  [ChordKind.Major69]: { name: "Major 6/9", suffix: "6/9", tones: [1, 3, 5, 6, 9] },
+  [ChordKind.Minor6]: { name: "Minor 6", suffix: "m6", tones: [1, flatThird, 5, 6] },
+  [ChordKind.MinorMajor7]: {
+    name: "Minor-Major 7",
+    suffix: "m(maj7)",
+    tones: [1, flatThird, 5, 7],
+  },
+  [ChordKind.Dominant9]: { name: "Dominant 9", suffix: "9", tones: [1, 3, 5, flatSeventh, 9] },
+  [ChordKind.Major9]: { name: "Major 9", suffix: "maj9", tones: [1, 3, 5, 7, 9] },
+  [ChordKind.Minor9]: { name: "Minor 9", suffix: "m9", tones: [1, flatThird, 5, flatSeventh, 9] },
+  [ChordKind.Minor11]: {
+    name: "Minor 11",
+    suffix: "m11",
+    tones: [1, flatThird, 5, flatSeventh, 9, 11],
+  },
+  [ChordKind.Dominant13]: {
+    name: "Dominant 13",
+    suffix: "13",
+    tones: [1, 3, 5, flatSeventh, 9, 13],
+  },
+  [ChordKind.Dominant7Flat9]: {
+    name: "Dominant 7 Flat 9",
+    suffix: "7(♭9)",
+    tones: [1, 3, 5, flatSeventh, [9, -1]],
+  },
+  [ChordKind.Dominant7Sharp9]: {
+    name: "Dominant 7 Sharp 9",
+    suffix: "7(♯9)",
+    tones: [1, 3, 5, flatSeventh, [9, 1]],
+  },
+  [ChordKind.Dominant7Sharp5]: {
+    name: "Dominant 7 Sharp 5",
+    suffix: "7(♯5)",
+    tones: [1, 3, sharpFifth, flatSeventh],
+  },
 };
+
+export const chordKinds = Object.values(ChordKind).filter((kind) => typeof kind === "number");
+
+const majorScale = [0, 2, 4, 5, 7, 9, 11];
+const toneDegree = (tone: ChordTone) => (typeof tone === "number" ? tone : tone[0]);
+const toneAlteration = (tone: ChordTone) => (typeof tone === "number" ? 0 : tone[1]);
 
 const NOTE_NAMES = {
   flats: ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"],
@@ -84,11 +171,22 @@ export function midiNumberToNoteName(
 }
 
 export class Chord {
+  private readonly notes: number[];
+
   constructor(
     public readonly root: number,
-    private readonly notes: number[],
     public readonly kind: ChordKind,
-  ) {}
+  ) {
+    this.notes = chordDefinitions[kind].tones.map((tone) => {
+      const degreeOffset = toneDegree(tone) - 1;
+      return (
+        root +
+        majorScale[degreeOffset % 7] +
+        12 * Math.floor(degreeOffset / 7) +
+        toneAlteration(tone)
+      );
+    });
+  }
 
   private getNoteNames({ sharps }: NoteNameOptions = { sharps: false }): string[] {
     return sharps ? NOTE_NAMES.sharps : NOTE_NAMES.flats;
@@ -96,23 +194,40 @@ export class Chord {
 
   /** Long name of chord */
   name(options?: NoteNameOptions): string {
-    return `${this.getNoteNames(options)[this.root]} ${ChordNames[this.kind][0]}`;
+    return `${this.getNoteNames(options)[this.root]} ${chordDefinitions[this.kind].name}`;
   }
 
   /** short name of chord */
   shortName(options?: NoteNameOptions): string {
-    return `${this.getNoteNames(options)[this.root]}${ChordNames[this.kind][1]}`;
+    return `${this.getNoteNames(options)[this.root]}${chordDefinitions[this.kind].suffix}`;
+  }
+
+  degrees(): number[] {
+    return chordDefinitions[this.kind].tones.map(toneDegree);
+  }
+
+  formula(): string {
+    return chordDefinitions[this.kind].tones
+      .map((tone) => {
+        const alteration = toneAlteration(tone);
+        return (alteration < 0 ? "♭" : "♯").repeat(Math.abs(alteration)) + toneDegree(tone);
+      })
+      .join(" · ");
   }
 
   /** list of intervals starting from root */
   intervals(): number[] {
-    return this.inversion(0).map((n) => n - this.root);
+    return this.notes.map((n) => n - this.root);
   }
 
   /** return notes (starting from lowest midi octave) in a particular inversion */
   inversion(nth: number): number[] {
-    const notes = [...this.notes.slice(nth), ...this.notes.slice(0, nth).map((n) => n + 12)];
-    return Math.min(...notes) < 12 ? notes : notes.map((n) => n - 12);
+    const bass = this.notes[nth];
+    const bassOctave = 12 * Math.floor(bass / 12);
+    // Compound tones can sit beyond a single octave rotation. Keep the chosen bass lowest.
+    return this.notes
+      .map((note) => note + 12 * Math.max(0, Math.ceil((bass - note) / 12)) - bassOctave)
+      .sort((a, b) => a - b);
   }
 }
 
@@ -139,19 +254,5 @@ const add = (chord: Chord) => {
 };
 
 for (let root = 0; root < 12; root++) {
-  const makeChord = (arr: number[]) => arr.map((n) => n + root);
-
-  add(new Chord(root, makeChord([0, 4, 8]), ChordKind.Augmented));
-  add(new Chord(root, makeChord([0, 4, 7]), ChordKind.Major));
-  add(new Chord(root, makeChord([0, 3, 7]), ChordKind.Minor));
-  add(new Chord(root, makeChord([0, 3, 6]), ChordKind.Diminished));
-
-  add(new Chord(root, makeChord([0, 4, 7, 10]), ChordKind.Dominant7));
-  add(new Chord(root, makeChord([0, 4, 7, 11]), ChordKind.Major7));
-  add(new Chord(root, makeChord([0, 3, 7, 10]), ChordKind.Minor7));
-  add(new Chord(root, makeChord([0, 4, 8, 11]), ChordKind.Augmented7));
-  add(new Chord(root, makeChord([0, 3, 6, 9]), ChordKind.Diminished7));
-  add(new Chord(root, makeChord([0, 3, 6, 10]), ChordKind.HalfDiminished7));
-
-  add(new Chord(root, makeChord([0, 4, 7, 9]), ChordKind.Major6));
+  for (const kind of chordKinds) add(new Chord(root, kind));
 }

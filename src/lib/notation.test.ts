@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ChordKind, chordsByKinds } from "./chords";
+import { Chord, ChordKind, chordKinds, chordsByKinds, createChordMapKey } from "./chords";
 import {
   easyScoreNote,
   keySignatures,
@@ -17,6 +17,12 @@ describe("reference spelling", () => {
     expect(sharps.map(noteLabel)).toEqual(["C♯", "E♯", "G♯", "B♯"]);
     expect(flats.map(noteLabel)).toEqual(["D♭", "F", "A♭", "C"]);
     expect(sharps.map(({ pitch }) => pitch)).toEqual(flats.map(({ pitch }) => pitch));
+  });
+
+  it("uses the ninth's letter for an altered ninth even when it needs a double sharp", () => {
+    const chord = new Chord(1, ChordKind.Dominant7Sharp9);
+    expect(spellChordFromRoot(chord, true).map(noteLabel)).toEqual(["C♯", "E♯", "G♯", "B", "D♯♯"]);
+    expect(spellChordFromRoot(chord, false).map(noteLabel)).toEqual(["D♭", "F", "A♭", "C♭", "E"]);
   });
 });
 
@@ -47,18 +53,35 @@ describe("staff spelling", () => {
     ]);
   });
 
+  it("puts the ninth in the bass when inverting past an octave", () => {
+    const chord = new Chord(0, ChordKind.Dominant13);
+    expect(chord.inversion(4)).toEqual([2, 4, 7, 9, 10, 12]);
+    expect(spellChord(chord, "C", 4).map((note) => easyScoreNote(note, 60))).toEqual([
+      "D4",
+      "E4",
+      "G4",
+      "A4",
+      "Bb4",
+      "C5",
+    ]);
+  });
+
   it.each(keySignatures)("preserves MIDI pitches for every chord and inversion in %s", (key) => {
     const naturalPitches: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-    const chordKinds = Object.values(ChordKind).filter((kind) => typeof kind === "number");
     const chords = chordsByKinds(chordKinds);
     for (const chord of chords) {
       const canonical = spellChord(chord, key);
       expect(new Set(canonical.map(({ letter }) => letter)).size).toBe(canonical.length);
       for (let inversion = 0; inversion < canonical.length; inversion++) {
         const notes = spellChord(chord, key, inversion);
-        expect(notes.map(noteLabel)).toEqual(
-          [...canonical.slice(inversion), ...canonical.slice(0, inversion)].map(noteLabel),
+        const pitches = notes.map(({ pitch }) => pitch);
+        expect(pitches).toEqual([...pitches].sort((a, b) => a - b));
+        expect(createChordMapKey(pitches)).toBe(
+          createChordMapKey(canonical.map(({ pitch }) => pitch)),
         );
+        expect(notes[0].pitch).toBe(canonical[inversion].pitch % 12);
+        const labelsByPitch = new Map(canonical.map((note) => [note.pitch % 12, noteLabel(note)]));
+        expect(notes.map(noteLabel)).toEqual(pitches.map((pitch) => labelsByPitch.get(pitch % 12)));
         for (const midiBase of [36, 60]) {
           const midi = notes.map((note) => {
             const [, letter, signs, octave] = /^([A-G])([#b]{0,2})(-?\d+)$/.exec(

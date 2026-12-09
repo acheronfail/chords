@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { getLocalTimeZone, today } from "@internationalized/date";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { page } from "$app/state";
 import { shuffle } from "#lib/array.ts";
-import { ChordKind, ChordNames, chordsByName } from "#lib/chords.ts";
+import { ChordKind, chordKinds, chordsByKinds, chordsByName } from "#lib/chords.ts";
 import { settings, user } from "#lib/svelte/stores.svelte.ts";
 import Practice from "./practice.test-fixture.svelte";
 
@@ -20,7 +21,28 @@ async function releaseChord(keys: string[]) {
   for (const key of keys) await fireEvent.keyUp(window, { key });
 }
 
+function mockMidiInput() {
+  const input = Object.assign(new EventTarget(), { id: "test-input", state: "connected" });
+  vi.mocked(navigator.requestMIDIAccess).mockResolvedValue(
+    Object.assign(new EventTarget(), {
+      inputs: new Map([[input.id, input as unknown as MIDIInput]]),
+      outputs: new Map(),
+      onstatechange: null,
+      sysexEnabled: false,
+    }),
+  );
+  return async (pitches: number[], status = 0x90) => {
+    for (const pitch of pitches) {
+      const message = Object.assign(new Event("midimessage"), {
+        data: Uint8Array.of(status, pitch, 64),
+      });
+      await fireEvent(input as unknown as Element, message);
+    }
+  };
+}
+
 beforeEach(() => {
+  page.params.kind = "symbols";
   vi.mocked(navigator.requestMIDIAccess).mockResolvedValue(
     Object.assign(new EventTarget(), {
       inputs: new Map(),
@@ -39,6 +61,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
@@ -52,8 +75,8 @@ test("chord selection follows saved settings and persists control changes", asyn
   localStorage.setItem(key, oldValue);
   render(Practice);
 
-  const major = screen.getByRole("checkbox", { name: /^major\b(?! [67]\b)/i });
-  const minor = screen.getByRole("checkbox", { name: /^minor\b(?! 7\b)/i });
+  const major = screen.getByRole("checkbox", { name: "Major" });
+  const minor = screen.getByRole("checkbox", { name: "Minor" });
   expect(major).toBeChecked();
   expect(localStorage.getItem(key)).toBe(oldValue);
 
@@ -71,7 +94,7 @@ test("chord selection follows saved settings and persists control changes", asyn
   expect(settings.current.practice.chordKinds).toEqual([ChordKind.Minor, ChordKind.Major]);
 
   await fireEvent.click(screen.getByRole("button", { name: /^all\b/i }));
-  expect(settings.current.practice.chordKinds).toHaveLength(Object.keys(ChordNames).length);
+  expect(settings.current.practice.chordKinds).toHaveLength(chordKinds.length);
 
   await fireEvent.click(screen.getByRole("button", { name: /^none\b/i }));
   expect(settings.current.practice.chordKinds).toEqual([]);
@@ -83,6 +106,77 @@ test("chord selection follows saved settings and persists control changes", asyn
   expect(randomKinds.length).toBeGreaterThan(0);
   expect(new Set(randomKinds).size).toBe(randomKinds.length);
   expect(screen.getByRole("button", { name: /begin/i })).toBeEnabled();
+});
+
+test("selects extended chord symbols and shows the whole answer above the original keyboard range", async () => {
+  const sendMidi = mockMidiInput();
+  settings.current.practice.timerEnabled = false;
+  settings.current.practice.showPianoRollNotes = true;
+  const { container } = render(Practice);
+  await waitFor(() => expect(settings.current.midiDeviceId).toBe("test-input"));
+
+  await fireEvent.click(screen.getByRole("button", { name: /^none\b/i }));
+  const kind = screen.getByRole("checkbox", { name: /^dominant 13\b/i });
+  expect(kind).toHaveAttribute("data-midi-shortcut", "3,6");
+  await fireEvent.click(kind);
+  expect(settings.current.practice.chordKinds).toEqual([ChordKind.Dominant13]);
+  vi.mocked(shuffle).mockImplementation((pool) => {
+    expect(pool).toEqual(chordsByKinds([ChordKind.Dominant13]));
+    return [...pool].reverse();
+  });
+  vi.spyOn(Math, "random").mockReturnValue(0);
+  await fireEvent.click(screen.getByRole("button", { name: /begin/i }));
+  expect(container.querySelector(".text-4xl")).toHaveTextContent(/^B13$/);
+
+  const lowerNotes = [71, 75, 78, 81, 85];
+  await sendMidi(lowerNotes);
+  expect(screen.getByText("0/5 chords solved")).toBeInTheDocument();
+  await fireEvent.click(screen.getByRole("button", { name: "Show answer" }));
+  const piano = screen.getByRole("graphics-object");
+  expect(piano.querySelectorAll("rect.fill-primary-300")).toHaveLength(5);
+  expect(piano.querySelector("rect.fill-secondary-500 + text")).toHaveTextContent("G♯");
+  await sendMidi([92]);
+  expect(screen.getByText("Progress: 20%")).toBeInTheDocument();
+});
+
+test("renders an extended staff chord and checks the written inversion and bass pitch class", async () => {
+  page.params.kind = "notes";
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    measureText: () => ({ width: 12, actualBoundingBoxAscent: 12, actualBoundingBoxDescent: 3 }),
+  } as unknown as CanvasRenderingContext2D);
+  const sendMidi = mockMidiInput();
+  settings.current.practice.chordKinds = [ChordKind.Dominant13];
+  settings.current.practice.timerEnabled = false;
+  settings.current.practice.randomInversions = true;
+  const c13 = chordsByName.get("C Dominant 13")!;
+  const b13 = chordsByName.get("B Dominant 13")!;
+  vi.mocked(shuffle).mockReturnValue([c13, b13, c13, c13, c13]);
+  vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValueOnce(0.75).mockReturnValue(0);
+  const { container } = render(Practice);
+  await waitFor(() => expect(settings.current.midiDeviceId).toBe("test-input"));
+  await fireEvent.click(screen.getByRole("button", { name: /begin/i }));
+  const staff = container.querySelector("#staff svg");
+  expect(staff).toBeInTheDocument();
+  expect(staff!.querySelectorAll(".vf-notehead")).toHaveLength(13);
+  expect(Number(staff!.getAttribute("height"))).toBeGreaterThan(150);
+
+  const rootPosition = [60, 64, 67, 70, 74, 81];
+  await sendMidi(rootPosition);
+  await sendMidi(rootPosition, 0x80);
+  const inversion = [62, 64, 67, 69, 70, 72];
+  const transposed = inversion.map((pitch) => pitch + 1);
+  await sendMidi(transposed);
+  expect(screen.getByText("0/5 chords solved")).toBeInTheDocument();
+  await sendMidi(transposed, 0x80);
+  await sendMidi(inversion.map((pitch) => pitch + 12));
+  expect(screen.getByText("1/5 chords solved")).toBeInTheDocument();
 });
 
 test("scores fresh solves by response time and gives skips and reveals zero points", async () => {
