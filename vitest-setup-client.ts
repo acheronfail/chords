@@ -19,7 +19,12 @@ Object.defineProperty(window, "matchMedia", {
 Object.defineProperty(window.navigator, "requestMIDIAccess", {
   writable: true,
   enumerable: true,
-  value: vi.fn().mockResolvedValue({
-    inputs: new Map(),
-  }),
+  value: vi.fn().mockResolvedValue(
+    Object.assign(new EventTarget(), {
+      inputs: new Map(),
+      outputs: new Map(),
+      onstatechange: null,
+      sysexEnabled: false,
+    }),
+  ),
 });

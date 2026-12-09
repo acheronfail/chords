@@ -12,6 +12,7 @@ interface Context {
   pressedKeys: ReadonlySet<number>;
   captureMode: CaptureMode | undefined;
   navigationEnabled: boolean;
+  hasConnectedInput: boolean;
   captureInput: (mode: CaptureMode, onMash?: () => void) => () => void;
   devices: Device[];
   deviceError: string;
@@ -193,6 +194,9 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
     },
     get navigationEnabled() {
       return navigationEnabled;
+    },
+    get hasConnectedInput() {
+      return activeInput !== undefined;
     },
     captureInput,
     get devices() {

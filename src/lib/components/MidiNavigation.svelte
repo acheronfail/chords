@@ -8,46 +8,48 @@
   const exampleKeys = new Set([65, 67, 69, 71, 72, 74, 76]);
 </script>
 
-<div
-  class="border-surface-800 flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-xs"
->
-  <span class="font-medium">MIDI navigation</span>
-  <span class="text-surface-600-400" aria-live="polite">
-    {#if midi.captureMode === "tester"}
-      {#if midi.navigationEnabled}
-        Play the notes shown on a control in any octave. Hold {midiMashKeyCount}+ adjacent white
-        keys to return to testing.
+{#if midi.hasConnectedInput}
+  <div
+    class="border-surface-800 flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-xs"
+  >
+    <span class="font-medium">MIDI navigation</span>
+    <span class="text-surface-600-400" aria-live="polite">
+      {#if midi.captureMode === "tester"}
+        {#if midi.navigationEnabled}
+          Play the notes shown on a control in any octave. Hold {midiMashKeyCount}+ adjacent white
+          keys to return to testing.
+        {:else}
+          Play freely to test your MIDI input. Hold {midiMashKeyCount}+ adjacent white keys to
+          enable navigation.
+        {/if}
+      {:else if midi.captureMode === "practice"}
+        Hold {midiMashKeyCount}+ adjacent white keys to end practice and return to setup.
       {:else}
-        Play freely to test your MIDI input. Hold {midiMashKeyCount}+ adjacent white keys to enable
-        navigation.
+        Play the notes shown on a control in any octave. Play pairs together, then release.
       {/if}
-    {:else if midi.captureMode === "practice"}
-      Hold {midiMashKeyCount}+ adjacent white keys to end practice and return to setup.
-    {:else}
-      Play the notes shown on a control in any octave. Play pairs together, then release.
+    </span>
+    {#if midi.captureMode}
+      <Tooltip contentClass="w-64 space-y-2" openOnClick>
+        {#snippet trigger(props)}
+          <button
+            {...props}
+            type="button"
+            aria-label="Show the adjacent white key gesture"
+            class="text-surface-600-400 hover:text-surface-950-50 inline-flex size-6 items-center justify-center rounded-full focus-visible:outline-2"
+          >
+            <CircleQuestionMarkIcon size={16} aria-hidden="true" />
+          </button>
+        {/snippet}
+        {#snippet content()}
+          <div aria-hidden="true">
+            <PianoRoll pressedKeys={exampleKeys} minKey={62} maxKey={79} class="w-full" />
+          </div>
+          <p>
+            Hold {midiMashKeyCount} or more neighboring white keys together, then release. You can start
+            on any white key, in any octave.
+          </p>
+        {/snippet}
+      </Tooltip>
     {/if}
-  </span>
-  {#if midi.captureMode}
-    <Tooltip contentClass="w-64 space-y-2" openOnClick>
-      {#snippet trigger(props)}
-        <button
-          {...props}
-          type="button"
-          aria-label="Show the adjacent white key gesture"
-          class="text-surface-600-400 hover:text-surface-950-50 inline-flex size-6 items-center justify-center rounded-full focus-visible:outline-2"
-        >
-          <CircleQuestionMarkIcon size={16} aria-hidden="true" />
-        </button>
-      {/snippet}
-      {#snippet content()}
-        <div aria-hidden="true">
-          <PianoRoll pressedKeys={exampleKeys} minKey={62} maxKey={79} class="w-full" />
-        </div>
-        <p>
-          Hold {midiMashKeyCount} or more neighboring white keys together, then release. You can start
-          on any white key, in any octave.
-        </p>
-      {/snippet}
-    </Tooltip>
-  {/if}
-</div>
+  </div>
+{/if}

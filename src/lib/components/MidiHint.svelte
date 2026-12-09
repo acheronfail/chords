@@ -1,5 +1,6 @@
 <script lang="ts">
   import { midiNumberToNoteName } from "#lib/chords.ts";
+  import { getMidiContext } from "#lib/context/midi.svelte.ts";
   import {
     isMidiAdjustment,
     type MidiAdjustment,
@@ -11,6 +12,7 @@
     shortcut,
     showTooltip = true,
   }: { shortcut?: MidiShortcut | MidiAdjustment; showTooltip?: boolean } = $props();
+  const midi = getMidiContext();
 
   function noteNames(shortcut: MidiShortcut) {
     const notes = typeof shortcut === "number" ? [shortcut] : shortcut;
@@ -26,7 +28,7 @@
   </kbd>
 {/snippet}
 
-{#if shortcut !== undefined}
+{#if midi.hasConnectedInput && shortcut !== undefined}
   {#snippet hint(props: Record<string, unknown> = {})}
     <span {...props} class="inline-flex flex-wrap items-center gap-1" data-midi-hint>
       {#if isMidiAdjustment(shortcut)}
