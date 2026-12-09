@@ -16,7 +16,7 @@
 - [ ] endless option for practice
 - [ ] support key signatures in practice notes
   - (`stave.setKeySignature`; but will have to adjust the note names to be in the right key)
-- [ ] gamify the practice sessions (remove countdown progress, but have score logarithmically decreasing)
+- [x] score response speed during practice, with the countdown available as an optional drill
 - [ ] add "midi keyboard" shortcuts to move around the interface
 - [ ] add keyboard shortcuts to move around the interface
 - [ ] content for learning chords?

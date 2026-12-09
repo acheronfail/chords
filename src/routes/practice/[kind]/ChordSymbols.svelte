@@ -35,7 +35,8 @@
     <div class="min-w-[10em] text-center">
       <div
         class="flex items-center justify-center font-bold whitespace-nowrap transition-all duration-100"
-        class:text-error-500={chordResults[index] === "missed"}
+        class:text-error-500={chordResults[index] !== undefined &&
+          chordResults[index] !== "correct"}
         class:text-success-500={chordResults[index] === "correct"}
         class:text-surface-500={index > currentChordIndex}
         class:text-4xl={index === currentChordIndex}

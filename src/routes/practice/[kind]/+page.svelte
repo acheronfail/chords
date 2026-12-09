@@ -3,11 +3,14 @@
   import { TriangleAlertIcon } from "@lucide/svelte";
   import { Progress } from "@skeletonlabs/skeleton-svelte";
   import { page } from "$app/state";
+  import { Dialog } from "bits-ui";
 
   import { getMidiContext } from "#lib/context/midi.svelte.ts";
-  import { Chord, chordsByNotes, createChordMapKey } from "#lib/chords.ts";
+  import type { Chord } from "#lib/chords.ts";
+  import { midiControl, midiShortcuts } from "#lib/midi-navigation.ts";
   import { routes } from "#lib/routes.ts";
   import { settings, user } from "#lib/svelte/stores.svelte.ts";
+  import MidiHint from "#lib/components/MidiHint.svelte";
   import PianoRoll from "#lib/components/PianoRoll.svelte";
 
   import LeadSheetSettings from "./PracticeSettings.svelte";
@@ -23,6 +26,22 @@
   let chordResults = $state<Result[]>([]);
   let currentChordIndex = $state(0);
   let settingsOpen = $state(true);
+  let resultsOpen = $state(false);
+  let resultsButton = $state<HTMLButtonElement>();
+  let timedDrill = $state(false);
+  let score = $state(0);
+  let totalResponseTime = $state(0);
+
+  const currentResult = $derived(chordResults[currentChordIndex]);
+  const sessionComplete = $derived(!settingsOpen && currentChordIndex === chordsToPlay.length);
+  const answerRevealed = $derived(currentResult === "missed" || currentResult === "revealed");
+  const chordsSolved = $derived(chordResults.filter((result) => result === "correct").length);
+  const chordsMissed = $derived(
+    chordResults.filter((result) => result !== undefined && result !== "correct").length,
+  );
+  const averageResponseTime = $derived(
+    chordsSolved > 0 ? (totalResponseTime / chordsSolved / 1_000).toFixed(1) : undefined,
+  );
 
   let chordOptions = $derived<ChordOptions[]>(
     chordsToPlay.map((chord) =>
@@ -36,8 +55,6 @@
     ),
   );
 
-  // TODO: rather than a timer, keep track of time and apply a score (logarithmic)
-  // which increases the shorter time between notes? set this as the score?
   let frame: number;
   let releaseMidi: (() => void) | undefined;
   let timerElapsed = $state(0);
@@ -65,25 +82,33 @@
 
   const endPractice = () => {
     releasePractice();
+    resultsOpen = false;
     settingsOpen = true;
     currentChordIndex = 0;
     timerElapsed = 0;
     chordsToPlay = [];
     chordResults = [];
+    score = 0;
+    totalResponseTime = 0;
   };
 
   const nextChord = () => {
     currentChordIndex = Math.min(chordsToPlay.length, currentChordIndex + 1);
     timerElapsed = 0;
-    if (currentChordIndex === chordsToPlay.length) releasePractice();
+    if (currentChordIndex === chordsToPlay.length) {
+      releasePractice();
+      resultsOpen = true;
+    }
+  };
+
+  const skipChord = () => {
+    if (settingsOpen || !chordsToPlay[currentChordIndex]) return;
+    chordResults[currentChordIndex] = "skipped";
+    nextChord();
   };
 
   onMount(() => {
-    const removeDevSkip = import.meta.env.DEV
-      ? onDevSkip(() => {
-          if (!settingsOpen) nextChord();
-        })
-      : undefined;
+    const removeDevSkip = import.meta.env.DEV ? onDevSkip(skipChord) : undefined;
     return () => {
       releasePractice();
       removeDevSkip?.();
@@ -94,9 +119,16 @@
     const idx = currentChordIndex;
     const chord = chordsToPlay[idx];
     if (settingsOpen || !chord) return;
+    const startedAt = performance.now();
+
     return onChord(chord, chordOptions[idx]?.inversion, () => {
+      if (idx !== currentChordIndex) return;
       if (chordResults[idx] === undefined) {
         chordResults[idx] = "correct";
+        const elapsed = performance.now() - startedAt;
+        totalResponseTime += elapsed;
+        // Full points for the first second, then halve every four seconds.
+        score += Math.round(100 * 2 ** (-Math.max(0, elapsed - 1_000) / 4_000));
       }
 
       nextChord();
@@ -105,16 +137,14 @@
 
   // check if timed out
   $effect(() => {
-    if (!timerStopped && settings.current.practice.timerEnabled && timerElapsed >= timerDuration) {
+    if (!timerStopped && timerElapsed >= timerDuration) {
       chordResults[currentChordIndex] = "missed";
     }
   });
 
   // check if complete
   $effect(() => {
-    if (!settingsOpen && currentChordIndex === chordsToPlay.length) {
-      // TODO: pop up modal or something with stats
-      console.log("complete!");
+    if (sessionComplete) {
       // TODO: convert to/from set somewhere to avoid duplicates
       const date = today(getLocalTimeZone()).toString();
       if (!user.current.daysPracticed.includes(date)) {
@@ -125,11 +155,10 @@
 
   const onStart = () => {
     releaseMidi = midi.captureInput("practice", endPractice);
-    timerStopped = false;
+    timedDrill = settings.current.practice.timerEnabled;
+    timerStopped = !timedDrill;
     settingsOpen = false;
-    if (settings.current.practice.timerEnabled) {
-      startTimer();
-    }
+    if (timedDrill) startTimer();
   };
 </script>
 
@@ -137,7 +166,7 @@
   <LeadSheetSettings bind:chordsToPlay onSubmit={onStart} />
 {:else}
   <div class="relative flex h-full max-h-full flex-col justify-between gap-4">
-    <div class="max-h-full min-h-0 max-w-full min-w-0">
+    <div class="max-h-full min-h-0 max-w-full min-w-0 shrink-0">
       {#if page.params.kind === "symbols"}
         <ChordSymbols {currentChordIndex} {chordsToPlay} {chordResults} {chordOptions} />
       {:else if page.params.kind === "notes"}
@@ -161,18 +190,20 @@
       {/if}
     </div>
 
-    <div class="m-auto flex w-2/3 flex-col gap-4 p-8 text-center">
+    <div class="m-auto flex w-2/3 shrink-0 flex-col gap-4 p-8 text-center">
       <div class="flex items-center justify-center">
-        {#if currentChordIndex === chordsToPlay.length}
+        {#if sessionComplete}
           Complete!
-        {:else if chordResults[currentChordIndex] === "missed"}
+        {:else if currentResult === "missed"}
           Ahh, better luck next time! Play the chord to continue.
+        {:else if currentResult === "revealed"}
+          Play the highlighted chord to continue.
         {:else}
           <span class="font-bold">Play this chord...</span>
         {/if}
       </div>
 
-      {#if settings.current.practice.timerEnabled}
+      {#if timedDrill}
         <label class="label flex flex-row items-center gap-2 whitespace-nowrap">
           Time remaining:
           <progress
@@ -192,42 +223,68 @@
           Progress: {((currentChordIndex / chordsToPlay.length) * 100).toFixed(0)}%
         </Progress.Label>
         <Progress.Track>
-          <Progress.Range
-            class={currentChordIndex === chordsToPlay.length ? "bg-success-500" : "bg-primary-500"}
-          />
+          <Progress.Range class={sessionComplete ? "bg-success-500" : "bg-primary-500"} />
         </Progress.Track>
       </Progress>
 
-      <div class="flex flex-row items-center justify-center gap-2 text-xs">
-        <span class="text-success-500">
-          {chordResults.filter((x) => x === "correct").length} correct
-        </span>
-        <span class="text-surface-500">|</span>
-        <span class="text-error-500">
-          {chordResults.filter((x) => x === "missed").length} missed
+      <div class="flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-xs">
+        <span class="font-semibold">Score {score}</span>
+        <span class="text-success-500">{chordsSolved}/{chordsToPlay.length} chords solved</span>
+        <span class="text-error-500">{chordsMissed} missed</span>
+        <span>
+          Avg. response {averageResponseTime === undefined ? "—" : `${averageResponseTime} s`}
         </span>
       </div>
 
-      {#if midi.captureMode === "practice"}
+      {#if sessionComplete}
         <button
+          bind:this={resultsButton}
           type="button"
           class="btn btn-sm preset-outlined-surface-500 self-center"
-          onclick={endPractice}
+          onclick={() => (resultsOpen = true)}
         >
-          End practice
+          View results
         </button>
+      {:else if midi.captureMode === "practice"}
+        <div class="flex flex-wrap justify-center gap-2">
+          {#if !timedDrill}
+            {#if !answerRevealed}
+              <button
+                type="button"
+                class="btn btn-sm preset-outlined-surface-500"
+                onclick={() => (chordResults[currentChordIndex] = "revealed")}
+              >
+                Show answer
+              </button>
+            {/if}
+            <button
+              type="button"
+              class="btn btn-sm preset-outlined-surface-500"
+              onclick={skipChord}
+            >
+              Skip chord
+            </button>
+          {/if}
+          <button
+            type="button"
+            class="btn btn-sm preset-outlined-surface-500"
+            onclick={endPractice}
+          >
+            End practice
+          </button>
+        </div>
       {/if}
     </div>
 
-    {#if settings.current.practice.showPianoRoll || (chordResults[currentChordIndex] === "missed" && chordsToPlay[currentChordIndex])}
+    {#if settings.current.practice.showPianoRoll || (answerRevealed && chordsToPlay[currentChordIndex])}
       {@const chord = chordsToPlay[currentChordIndex]}
       {@const options = chordOptions[currentChordIndex]}
-      <div class="relative flex max-h-2/5 items-center justify-center">
+      <div class="relative flex max-h-2/5 min-h-0 items-center justify-center">
         <PianoRoll
           class="h-full"
           showSharps={options?.sharps}
           showNames={settings.current.practice.showPianoRollNotes}
-          highlightedKeys={new Set(chord?.inversion(options?.inversion ?? 0))}
+          highlightedKeys={new Set(answerRevealed ? chord?.inversion(options?.inversion ?? 0) : [])}
           pressedKeys={new Set(pressedKeys.values().map((x) => x % 24))}
           minKey={0}
           maxKey={24}
@@ -236,3 +293,55 @@
     {/if}
   </div>
 {/if}
+
+<Dialog.Root bind:open={resultsOpen}>
+  <Dialog.Overlay class="fixed inset-0 z-50 bg-black/60" />
+  <Dialog.Content
+    data-midi-scope="modal"
+    class="border-surface-300-700 bg-surface-100-900 rounded-container fixed inset-x-4 top-1/2 z-50 mx-auto max-h-[calc(100dvh-2rem)] max-w-md -translate-y-1/2 overflow-y-auto border p-6 text-center shadow-xl sm:p-8"
+    onCloseAutoFocus={(event) => {
+      if (resultsButton) {
+        event.preventDefault();
+        resultsButton.focus();
+      }
+    }}
+  >
+    <Dialog.Title class="text-xl font-semibold">Practice complete</Dialog.Title>
+
+    <dl class="mt-6">
+      <dt class="text-surface-600-400 text-sm font-medium">Score</dt>
+      <dd class="mt-1 text-6xl font-bold tracking-tight tabular-nums sm:text-7xl">
+        {score.toLocaleString()}
+      </dd>
+    </dl>
+
+    <dl class="border-surface-300-700 mt-6 grid grid-cols-3 gap-3 border-t pt-5">
+      <div>
+        <dt class="text-surface-600-400 text-sm">Chords solved</dt>
+        <dd class="mt-1 text-xl font-semibold tabular-nums">
+          {chordsSolved}/{chordsToPlay.length}
+        </dd>
+      </div>
+      <div>
+        <dt class="text-surface-600-400 text-sm">Missed</dt>
+        <dd class="mt-1 text-xl font-semibold tabular-nums">{chordsMissed}</dd>
+      </div>
+      <div>
+        <dt class="text-surface-600-400 text-sm">Avg. response</dt>
+        <dd class="mt-1 text-xl font-semibold tabular-nums">
+          {averageResponseTime === undefined ? "—" : `${averageResponseTime} s`}
+        </dd>
+      </div>
+    </dl>
+
+    <button
+      type="button"
+      class="btn preset-filled-primary-500 mt-6"
+      {...midiControl(midiShortcuts.back)}
+      onclick={endPractice}
+    >
+      Back to setup
+      <MidiHint shortcut={midiShortcuts.back} />
+    </button>
+  </Dialog.Content>
+</Dialog.Root>

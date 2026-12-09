@@ -205,7 +205,7 @@
       onCheckedChange={(e) => (settings.current.practice.timerEnabled = e.checked)}
     >
       <Switch.Label class="cursor-pointer text-base select-none">
-        Enable timer (must play chords within a time limit) <MidiHint shortcut={shortcuts.timer} />
+        Countdown drill <MidiHint shortcut={shortcuts.timer} />
       </Switch.Label>
       <Switch.Control><Switch.Thumb /></Switch.Control>
       <Switch.HiddenInput {...midiControl(shortcuts.timer)} />

@@ -60,7 +60,7 @@
     if (result === "correct") {
       style = "var(--color-success-100)";
     }
-    if (result === "missed") {
+    if (result === "missed" || result === "revealed" || result === "skipped") {
       style = "var(--color-error-500)";
     }
     if (index === currentChordIndex && !result) {

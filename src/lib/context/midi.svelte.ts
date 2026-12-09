@@ -28,10 +28,12 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
   const heldKeys = new Map<number, Set<number>>();
   const gestureNotes = new Set<number>();
   const skipListeners = new Set<() => void>();
+  let noteOnCount = 0;
   const chordListeners = new Set<{
     chord: Chord;
     inversion: number | undefined;
     fn: () => void;
+    firstNoteOn: number;
   }>();
 
   let capture = $state.raw<MidiCapture>();
@@ -78,6 +80,7 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
 
   const handleNote = (note: number, down: boolean, channel: number) => {
     if (down) {
+      noteOnCount++;
       const channels = heldKeys.get(note) ?? new Set<number>();
       channels.add(channel);
       heldKeys.set(note, channels);
@@ -170,7 +173,8 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
     const keyIntervals = intervals(Array.from(pressedKeys).sort((a, b) => a - b));
 
     untrack(() => {
-      chordListeners.forEach(({ chord, inversion, fn }) => {
+      chordListeners.forEach(({ chord, inversion, fn, firstNoteOn }) => {
+        if (noteOnCount < firstNoteOn) return;
         const matches =
           inversion === undefined
             ? chordsByNotes.get(chordKey)?.includes(chord)
@@ -203,7 +207,7 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
       return () => skipListeners.delete(fn);
     },
     onChord: (chord, inversion, fn) => {
-      const listener = { chord, inversion, fn };
+      const listener = { chord, inversion, fn, firstNoteOn: noteOnCount + 1 };
       chordListeners.add(listener);
       return () => chordListeners.delete(listener);
     },
