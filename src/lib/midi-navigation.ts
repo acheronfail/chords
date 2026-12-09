@@ -36,6 +36,7 @@ export const midiShortcuts = {
     endless: [D, ASharp],
     inversions: [D, E],
     clef: { decrease: [D, FSharp], increase: [D, GSharp] },
+    keySignature: { decrease: [E, GSharp], increase: [E, ASharp] },
     timer: [D, B],
     duration: { decrease: [D, F], increase: [D, G] },
     showNotes: [D, CSharp],

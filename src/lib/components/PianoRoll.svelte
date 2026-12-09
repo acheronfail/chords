@@ -14,6 +14,7 @@
   let {
     pressedKeys,
     highlightedKeys = new Set<number>(),
+    keyLabels,
     showNames = $bindable(false),
     showSharps = true,
     minKey,
@@ -22,6 +23,7 @@
   }: {
     pressedKeys: ReadonlySet<number>;
     highlightedKeys?: Set<number>;
+    keyLabels?: ReadonlyMap<number, string>;
     showNames?: boolean | "withNumbers";
     showSharps?: boolean;
     minKey?: number;
@@ -71,7 +73,8 @@
   };
 
   const getTextFill = (key: Key) => {
-    if (pressedKeys.has(key.key) || key.isBlack) return "fill-surface-50";
+    if (pressedKeys.has(key.key) || highlightedKeys.has(key.key) || key.isBlack)
+      return "fill-surface-50";
     return "fill-surface-950";
   };
 </script>
@@ -95,10 +98,11 @@
         class={getTextFill(key)}
         text-anchor="middle"
       >
-        {midiNumberToNoteName(key.key, {
-          sharps: showSharps,
-          withNumber: showNames === "withNumbers",
-        })}
+        {keyLabels?.get(key.key) ??
+          midiNumberToNoteName(key.key, {
+            sharps: showSharps,
+            withNumber: showNames === "withNumbers",
+          })}
       </text>
     {/if}
   </g>

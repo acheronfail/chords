@@ -4,6 +4,7 @@
   import { shuffle } from "#lib/array.ts";
   import MidiHint from "#lib/components/MidiHint.svelte";
   import { availableMidiAdjustment, midiControl, midiShortcuts } from "#lib/midi-navigation.ts";
+  import { keySignatureLabel, keySignatures } from "#lib/notation.ts";
   import { page } from "$app/state";
   import { settings } from "../../../lib/svelte/stores.svelte";
 
@@ -43,6 +44,13 @@
     availableMidiAdjustment(shortcuts.clef, {
       decrease: clefIndex > 0,
       increase: clefIndex < clefs.length - 1,
+    }),
+  );
+  let signatureIndex = $derived(keySignatures.indexOf(settings.current.practice.keySignature));
+  let signatureAdjustment = $derived(
+    availableMidiAdjustment(shortcuts.keySignature, {
+      decrease: signatureIndex > 0,
+      increase: signatureIndex < keySignatures.length - 1,
     }),
   );
 
@@ -174,6 +182,21 @@
         >
           {#each clefs as clef}
             <option value={clef}>{clef}</option>
+          {/each}
+        </select>
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <label class="label flex cursor-pointer items-center gap-2 select-none" for="key-signature">
+          Key signature <MidiHint shortcut={signatureAdjustment} />
+        </label>
+        <select
+          class="select"
+          id="key-signature"
+          bind:value={settings.current.practice.keySignature}
+          {...midiControl(signatureAdjustment)}
+        >
+          {#each keySignatures as key}
+            <option value={key}>{keySignatureLabel(key)}</option>
           {/each}
         </select>
       </div>

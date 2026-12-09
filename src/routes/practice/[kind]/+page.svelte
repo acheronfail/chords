@@ -13,6 +13,7 @@
   import { settings, user } from "#lib/svelte/stores.svelte.ts";
   import MidiHint from "#lib/components/MidiHint.svelte";
   import PianoRoll from "#lib/components/PianoRoll.svelte";
+  import { noteLabel, spellChord, type KeySignature } from "#lib/notation.ts";
 
   import LeadSheetSettings from "./PracticeSettings.svelte";
   import ChordSymbols from "./ChordSymbols.svelte";
@@ -39,6 +40,7 @@
   let endlessMissed = $state(0);
   let playedEndlessChord = false;
   let randomInversions = false;
+  let keySignature = $state<KeySignature>("C");
 
   const endless = $derived(drawEndlessChord !== undefined);
   // Endless sessions keep only the previous, current, and upcoming prompts.
@@ -191,13 +193,15 @@
   });
 
   const onStart = (chords: Chord[], startEndless: boolean) => {
-    randomInversions = page.params.kind === "notes" && settings.current.practice.randomInversions;
+    const practice = settings.current.practice;
+    randomInversions = page.params.kind === "notes" && practice.randomInversions;
+    keySignature = practice.keySignature;
     const draw = startEndless ? createEndlessDraw(chords) : undefined;
     drawEndlessChord = draw;
     chordsToPlay = draw ? [draw(), draw()] : chords;
     chordOptions = chordsToPlay.map(optionsFor);
     releaseMidi = midi.captureInput("practice", endPractice);
-    timedDrill = settings.current.practice.timerEnabled;
+    timedDrill = practice.timerEnabled;
     timerStopped = !timedDrill;
     settingsOpen = false;
     if (timedDrill) startTimer();
@@ -218,7 +222,13 @@
           {chordOptions}
         />
       {:else if page.params.kind === "notes"}
-        <ChordNotes currentChordIndex={activeIndex} {chordsToPlay} {chordResults} {chordOptions} />
+        <ChordNotes
+          currentChordIndex={activeIndex}
+          {chordsToPlay}
+          {chordResults}
+          {chordOptions}
+          {keySignature}
+        />
       {:else}
         <div class="p-4">
           <div
@@ -333,12 +343,17 @@
     {#if settings.current.practice.showPianoRoll || (answerRevealed && chordsToPlay[activeIndex])}
       {@const chord = chordsToPlay[activeIndex]}
       {@const options = chordOptions[activeIndex]}
+      {@const answerNotes =
+        answerRevealed && chord && page.params.kind === "notes"
+          ? spellChord(chord, keySignature, options?.inversion)
+          : []}
       <div class="relative flex max-h-2/5 min-h-0 items-center justify-center">
         <PianoRoll
           class="h-full"
           showSharps={options?.sharps}
           showNames={settings.current.practice.showPianoRollNotes}
           highlightedKeys={new Set(answerRevealed ? chord?.inversion(options?.inversion ?? 0) : [])}
+          keyLabels={new Map(answerNotes.map((note) => [note.pitch, noteLabel(note)]))}
           pressedKeys={new Set(pressedKeys.values().map((x) => x % 24))}
           minKey={0}
           maxKey={24}

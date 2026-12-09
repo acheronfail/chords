@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { Factory } from "vexflow";
+  import { Accidental, Factory, Formatter, Stave } from "vexflow";
 
-  import { Clef, isMidiNumberBlackNote, midiNumberToNoteName, type Chord } from "#lib/chords.ts";
+  import { Clef, type Chord } from "#lib/chords.ts";
+  import { easyScoreNote, spellChord, type KeySignature } from "#lib/notation.ts";
   import { settings } from "#lib/svelte/stores.svelte.ts";
 
   import type { ChordOptions, Result } from "./common";
@@ -12,11 +13,13 @@
     chordsToPlay,
     chordResults,
     chordOptions,
+    keySignature,
   }: {
     currentChordIndex: number;
     chordsToPlay: Chord[];
     chordResults: Result[];
     chordOptions: ChordOptions[];
+    keySignature: KeySignature;
   } = $props();
 
   const update = () =>
@@ -76,14 +79,15 @@
 
   const padding = 16;
   function renderMusic(indices: number[], clef: Clef) {
-    const box = div.getBoundingClientRect();
     div.innerHTML = "";
 
-    const fullWidth = Math.max(200, box.width);
-    const staveWidth = fullWidth - padding * 2 - 5;
+    const fullWidth = Math.max(200, div.clientWidth);
+    const height = 150;
+    const outsideStaff = padding * 2 + 5;
+    const staveWidth = fullWidth - outsideStaff;
 
     const factory = new Factory({
-      renderer: { elementId: div.id, width: fullWidth, height: 150 },
+      renderer: { elementId: div.id, width: fullWidth, height },
     });
     const system = factory.System({ width: staveWidth, x: padding });
     const score = factory.EasyScore();
@@ -94,8 +98,8 @@
     const timeSpec = `${totalChords}/${noteDuration}`;
     score.set({ time: timeSpec });
 
-    const octave = clef === Clef.Treble ? 60 : 36;
-    const restNote = clef === Clef.Treble ? 71 : 50;
+    const midiBase = clef === Clef.Treble ? 60 : 36;
+    const restNote = clef === Clef.Treble ? "B4" : "D3";
 
     const chordNotes = indices.map((index) => {
       if (!chordsToPlay[index]) {
@@ -103,40 +107,52 @@
       }
 
       const chord = chordsToPlay[index];
-      const options = chordOptions[index];
-      // HACK: a work around for making sure we don't generate invalid note names.
-      // This doesn't work for every case (and should fix this properly)...
-      const has11Interval = chord.intervals().includes(11);
-      return chord.inversion(options?.inversion ?? 0).map((n) =>
-        midiNumberToNoteName(octave + n, {
-          sharps: has11Interval ? !isMidiNumberBlackNote(chord.root) : chordOptions[index].sharps,
-          withNumber: true,
-          ascii: true,
-        }),
+      return spellChord(chord, keySignature, chordOptions[index]?.inversion).map((note) =>
+        easyScoreNote(note, midiBase),
       );
     });
 
-    const restNoteName = midiNumberToNoteName(restNote, { ascii: true, withNumber: true });
     const noteSpec = chordNotes
       .map((notes) =>
-        notes ? `(${notes.join(" ")})/${noteDuration}` : `${restNoteName}/${noteDuration}/r`,
+        notes ? `(${notes.join(" ")})/${noteDuration}` : `${restNote}/${noteDuration}/r`,
       )
       .join(", ");
 
     // create notes
     const notes = score.notes(noteSpec, { clef, stem: "up" });
+    const voice = score.voice(notes);
+    Accidental.applyAccidentals([voice], keySignature);
     notes.forEach((note, i) => note.setStyle(noteStyle(indices[i])));
 
     // create the stave
-    const stave = system.addStave({ voices: [score.voice(notes)] }).addClef(clef);
+    const stave = system
+      .addStave({ voices: [voice] })
+      .addClef(clef)
+      .setKeySignature(keySignature);
     stave.setStyle(staveStyle);
     stave.setDefaultLedgerLineStyle(staveStyle);
+
+    // Engrave at a readable spacing before fitting the SVG into a narrow viewport.
+    const musicWidth = new Formatter().joinVoices([voice]).preCalculateMinTotalWidth([voice]);
+    const minimumWidth = Math.ceil(
+      stave.getNoteStartX() - stave.getX() + musicWidth + Stave.defaultPadding,
+    );
+    if (minimumWidth > staveWidth) {
+      system.setWidth(minimumWidth);
+      factory.getContext().resize(minimumWidth + outsideStaff, height);
+    }
 
     // close off either side of the bar
     system.addConnector("singleRight").setStyle(connectorStyle);
     system.addConnector("singleLeft").setStyle(connectorStyle);
 
     factory.draw();
+    div.style.removeProperty("width");
+    const svg = div.querySelector("svg");
+    if (svg) {
+      svg.style.width = "100%";
+      svg.style.height = "auto";
+    }
   }
 </script>
 

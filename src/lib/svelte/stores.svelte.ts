@@ -1,6 +1,7 @@
 import { z } from "zod/v4";
 import { PersistentState } from "#lib/svelte/persistent-state.svelte.ts";
 import { ChordKind, Clef } from "../chords";
+import { keySignatures, type KeySignature } from "../notation";
 
 const getStorageKey = (name: string, version: number) => `${name}_v${version}`;
 export function cleanUpPreviousSettings() {
@@ -55,6 +56,7 @@ export const settings = new PersistentState({
       chordCount: z.number(),
       chordKinds: z.enum(ChordKind).array(),
       clef: z.enum(Clef),
+      keySignature: z.enum(keySignatures).default("C"),
       endless: z.boolean().default(false),
       randomInversions: z.boolean(),
       showPianoRoll: z.boolean(),
@@ -75,6 +77,7 @@ export const settings = new PersistentState({
       chordCount: 12,
       chordKinds: [ChordKind.Major],
       clef: Clef.Treble,
+      keySignature: "C" as KeySignature,
       endless: false,
       randomInversions: false,
       showPianoRoll: false,
