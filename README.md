@@ -16,6 +16,4 @@
 - [x] endless option for practice
 - [x] support key signatures in practice notes
 - [x] score response speed during practice, with the countdown available as an optional drill
-- [ ] add "midi keyboard" shortcuts to move around the interface
-- [ ] add keyboard shortcuts to move around the interface
 - [ ] content for learning chords?
