@@ -1,13 +1,11 @@
 <script lang="ts">
   import { Switch } from "@skeletonlabs/skeleton-svelte";
-  import { SvelteSet } from "svelte/reactivity";
   import { Chord, ChordKind, ChordNames, chordsByKinds, Clef } from "#lib/chords.ts";
   import { shuffle } from "#lib/array.ts";
   import MidiHint from "#lib/components/MidiHint.svelte";
   import { availableMidiAdjustment, midiControl, midiShortcuts } from "#lib/midi-navigation.ts";
   import { page } from "$app/state";
   import { settings } from "../../../lib/svelte/stores.svelte";
-  import { untrack } from "svelte";
 
   let { onSubmit }: { onSubmit: (chords: Chord[], endless: boolean) => void } = $props();
   const shortcuts = midiShortcuts.practice;
@@ -16,15 +14,7 @@
   const clefs = Object.values(Clef);
   const values = Object.values(ChordKind).filter((v) => typeof v === "number");
 
-  // TODO: lift things like this into a context so we don't have to convert to/from arrays?
-  let kinds = new SvelteSet<ChordKind>(settings.current.practice.chordKinds);
-  $effect(() => {
-    const chordKinds = Array.from(kinds.values());
-    untrack(() => {
-      settings.current.practice.chordKinds = chordKinds;
-    });
-  });
-
+  let kinds: ReadonlySet<ChordKind> = $derived(new Set(settings.current.practice.chordKinds));
   let kindsValid = $derived(kinds.size > 0);
   let endless = $derived(settings.current.practice.endless);
   let countValid = $derived(settings.current.practice.chordCount >= minChordCount);
@@ -56,15 +46,29 @@
     }),
   );
 
-  const noChords = () => kinds.clear();
-  const allChords = () => values.forEach((kind) => kinds.add(kind));
+  const setChordKind = (kind: ChordKind, checked: boolean) => {
+    const practice = settings.current.practice;
+    const selected = new Set(practice.chordKinds);
+    if (selected.has(kind) === checked) return;
+
+    if (checked) selected.add(kind);
+    else selected.delete(kind);
+    practice.chordKinds = [...selected];
+  };
+  const noChords = () => {
+    const practice = settings.current.practice;
+    if (practice.chordKinds.length > 0) practice.chordKinds = [];
+  };
+  const allChords = () => {
+    const practice = settings.current.practice;
+    const selected = new Set(practice.chordKinds);
+    if (selected.size === values.length) return;
+
+    practice.chordKinds = [...new Set([...selected, ...values])];
+  };
   const randomiseChords = () => {
-    kinds.clear();
-    const n = Math.floor(Math.random() * values.length) + 1;
-    while (kinds.size < n) {
-      const randomKind = values[Math.floor(Math.random() * values.length)];
-      kinds.add(randomKind as ChordKind);
-    }
+    const count = Math.floor(Math.random() * values.length) + 1;
+    settings.current.practice.chordKinds = shuffle(values).slice(0, count);
   };
 
   const submit = (event: SubmitEvent) => {
@@ -130,7 +134,7 @@
           <Switch
             class="flex cursor-pointer items-center gap-2 select-none"
             checked={kinds.has(k)}
-            onCheckedChange={({ checked }) => (checked ? kinds.add(k) : kinds.delete(k))}
+            onCheckedChange={({ checked }) => setChordKind(k, checked)}
           >
             <Switch.Control><Switch.Thumb /></Switch.Control>
             <Switch.Label class="flex flex-wrap items-center gap-1 text-base">

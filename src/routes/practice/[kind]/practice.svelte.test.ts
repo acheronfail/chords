@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/sve
 import { getLocalTimeZone, today } from "@internationalized/date";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { shuffle } from "#lib/array.ts";
-import { chordsByName } from "#lib/chords.ts";
+import { ChordKind, ChordNames, chordsByName } from "#lib/chords.ts";
 import { settings, user } from "#lib/svelte/stores.svelte.ts";
 import Practice from "./practice.test-fixture.svelte";
 
@@ -40,6 +40,49 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.useRealTimers();
+});
+
+test("chord selection follows saved settings and persists control changes", async () => {
+  const key = "settings_v0";
+  const saved = {
+    ...settings.current,
+    practice: { ...settings.current.practice, chordKinds: [ChordKind.Major, ChordKind.Major] },
+  };
+  const oldValue = JSON.stringify(saved);
+  localStorage.setItem(key, oldValue);
+  render(Practice);
+
+  const major = screen.getByRole("checkbox", { name: /^major\b(?! [67]\b)/i });
+  const minor = screen.getByRole("checkbox", { name: /^minor\b(?! 7\b)/i });
+  expect(major).toBeChecked();
+  expect(localStorage.getItem(key)).toBe(oldValue);
+
+  saved.practice.chordKinds = [ChordKind.Minor];
+  const newValue = JSON.stringify(saved);
+  localStorage.setItem(key, newValue);
+  await fireEvent(
+    window,
+    new StorageEvent("storage", { key, oldValue, newValue, storageArea: localStorage }),
+  );
+  expect(major).not.toBeChecked();
+  expect(minor).toBeChecked();
+
+  await fireEvent.click(major);
+  expect(settings.current.practice.chordKinds).toEqual([ChordKind.Minor, ChordKind.Major]);
+
+  await fireEvent.click(screen.getByRole("button", { name: /^all\b/i }));
+  expect(settings.current.practice.chordKinds).toHaveLength(Object.keys(ChordNames).length);
+
+  await fireEvent.click(screen.getByRole("button", { name: /^none\b/i }));
+  expect(settings.current.practice.chordKinds).toEqual([]);
+  expect(screen.getByRole("button", { name: /begin/i })).toBeDisabled();
+
+  vi.mocked(shuffle).mockImplementationOnce((kinds) => [...kinds].reverse());
+  await fireEvent.click(screen.getByRole("button", { name: /^random\b/i }));
+  const randomKinds = settings.current.practice.chordKinds;
+  expect(randomKinds.length).toBeGreaterThan(0);
+  expect(new Set(randomKinds).size).toBe(randomKinds.length);
+  expect(screen.getByRole("button", { name: /begin/i })).toBeEnabled();
 });
 
 test("scores fresh solves by response time and gives skips and reveals zero points", async () => {
