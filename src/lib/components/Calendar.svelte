@@ -2,7 +2,7 @@
   import { Calendar } from "bits-ui";
   import { CalendarDate, getLocalTimeZone, today } from "@internationalized/date";
 
-  import { user } from "$lib/svelte/stores.svelte";
+  import { user } from "#lib/svelte/stores.svelte.ts";
   import { onMount } from "svelte";
   import { TrophyIcon, MedalIcon } from "@lucide/svelte";
 

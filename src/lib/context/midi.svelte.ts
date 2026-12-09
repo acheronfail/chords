@@ -1,6 +1,6 @@
 import { getContext, setContext } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
-import { Chord, chordsByNotes, createChordMapKey } from "$lib/chords";
+import { Chord, chordsByNotes, createChordMapKey } from "#lib/chords.ts";
 import { getToaster } from "./toast";
 import { intervals, keysMatch } from "../midi";
 

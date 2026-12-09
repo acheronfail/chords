@@ -1,5 +1,5 @@
 import { z } from "zod/v4";
-import { PersistentState } from "$lib/svelte/persistent-state.svelte";
+import { PersistentState } from "#lib/svelte/persistent-state.svelte.ts";
 import { ChordKind, Clef } from "../chords";
 
 const getStorageKey = (name: string, version: number) => `${name}_v${version}`;

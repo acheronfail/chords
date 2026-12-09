@@ -2,8 +2,8 @@
   import { onMount } from "svelte";
   import { Factory } from "vexflow";
 
-  import { Clef, isMidiNumberBlackNote, midiNumberToNoteName, type Chord } from "$lib/chords";
-  import { settings } from "$lib/svelte/stores.svelte";
+  import { Clef, isMidiNumberBlackNote, midiNumberToNoteName, type Chord } from "#lib/chords.ts";
+  import { settings } from "#lib/svelte/stores.svelte.ts";
 
   import type { ChordOptions, Result } from "./common";
 

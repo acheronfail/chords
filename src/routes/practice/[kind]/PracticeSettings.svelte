@@ -1,8 +1,8 @@
 <script lang="ts">
   import { Switch } from "@skeletonlabs/skeleton-svelte";
   import { SvelteSet } from "svelte/reactivity";
-  import { Chord, ChordKind, ChordNames, chordsByKinds, Clef } from "$lib/chords";
-  import { shuffle } from "$lib/array";
+  import { Chord, ChordKind, ChordNames, chordsByKinds, Clef } from "#lib/chords.ts";
+  import { shuffle } from "#lib/array.ts";
   import { page } from "$app/state";
   import { settings } from "../../../lib/svelte/stores.svelte";
   import { untrack } from "svelte";
@@ -74,17 +74,15 @@
       <div class="grid grid-cols-2 gap-1">
         {#each Object.entries(ChordNames) as [kind, [name]]}
           {@const k = parseInt(kind)}
-          <label
-            class="label flex cursor-pointer items-center justify-start gap-2 select-none"
-            for="kind-{kind}"
+          <Switch
+            class="flex cursor-pointer items-center gap-2 select-none"
+            checked={kinds.has(k)}
+            onCheckedChange={({ checked }) => (checked ? kinds.add(k) : kinds.delete(k))}
           >
-            <Switch
-              ids={{ hiddenInput: `kind-${kind}` }}
-              checked={kinds.has(k)}
-              onCheckedChange={() => (kinds.has(k) ? kinds.delete(k) : kinds.add(k))}
-            />
-            {name}
-          </label>
+            <Switch.Control><Switch.Thumb /></Switch.Control>
+            <Switch.Label class="text-base">{name}</Switch.Label>
+            <Switch.HiddenInput />
+          </Switch>
         {/each}
       </div>
       {#if !kindsValid}
@@ -93,16 +91,17 @@
     </div>
 
     {#if page.params.kind === "notes"}
-      <div class="flex items-center justify-between gap-4">
-        <label class="label cursor-pointer select-none" for="randomInversions">
+      <Switch
+        class="flex items-center justify-between gap-4"
+        checked={settings.current.practice.randomInversions}
+        onCheckedChange={(e) => (settings.current.practice.randomInversions = e.checked)}
+      >
+        <Switch.Label class="cursor-pointer text-base select-none">
           Randomise chord inversions?
-        </label>
-        <Switch
-          ids={{ hiddenInput: "randomInversions" }}
-          checked={settings.current.practice.randomInversions}
-          onCheckedChange={(e) => (settings.current.practice.randomInversions = e.checked)}
-        />
-      </div>
+        </Switch.Label>
+        <Switch.Control><Switch.Thumb /></Switch.Control>
+        <Switch.HiddenInput />
+      </Switch>
       <div class="flex items-center justify-between gap-4">
         <label class="label cursor-pointer select-none" for="clef"> Clef </label>
         <select class="select" id="clef" bind:value={settings.current.practice.clef}>
@@ -133,16 +132,17 @@
   <div class="flex flex-col gap-2">
     <h3 class="font-bold">Timer Options</h3>
 
-    <div class="flex items-center justify-between gap-4">
-      <label class="label cursor-pointer select-none" for="timerEnabled">
+    <Switch
+      class="flex items-center justify-between gap-4"
+      checked={settings.current.practice.timerEnabled}
+      onCheckedChange={(e) => (settings.current.practice.timerEnabled = e.checked)}
+    >
+      <Switch.Label class="cursor-pointer text-base select-none">
         Enable timer (must play chords within a time limit)
-      </label>
-      <Switch
-        ids={{ hiddenInput: "timerEnabled" }}
-        checked={settings.current.practice.timerEnabled}
-        onCheckedChange={(e) => (settings.current.practice.timerEnabled = e.checked)}
-      />
-    </div>
+      </Switch.Label>
+      <Switch.Control><Switch.Thumb /></Switch.Control>
+      <Switch.HiddenInput />
+    </Switch>
 
     <label class="label">
       <span class="label-text">Time per chord (milliseconds)</span>
@@ -164,27 +164,29 @@
   <div class="flex flex-col gap-2">
     <h3 class="font-bold">Other Options</h3>
 
-    <div class="flex items-center justify-between gap-4">
-      <label class="label cursor-pointer select-none" for="showPianoRollNotes">
+    <Switch
+      class="flex items-center justify-between gap-4"
+      checked={settings.current.practice.showPianoRollNotes}
+      onCheckedChange={(e) => (settings.current.practice.showPianoRollNotes = e.checked)}
+    >
+      <Switch.Label class="cursor-pointer text-base select-none">
         Show Notes on Piano Roll
-      </label>
-      <Switch
-        ids={{ hiddenInput: "showPianoRollNotes" }}
-        checked={settings.current.practice.showPianoRollNotes}
-        onCheckedChange={(e) => (settings.current.practice.showPianoRollNotes = e.checked)}
-      />
-    </div>
+      </Switch.Label>
+      <Switch.Control><Switch.Thumb /></Switch.Control>
+      <Switch.HiddenInput />
+    </Switch>
 
-    <div class="flex items-center justify-between gap-4">
-      <label class="label cursor-pointer select-none" for="showPianoRoll">
+    <Switch
+      class="flex items-center justify-between gap-4"
+      checked={settings.current.practice.showPianoRoll}
+      onCheckedChange={(e) => (settings.current.practice.showPianoRoll = e.checked)}
+    >
+      <Switch.Label class="cursor-pointer text-base select-none">
         Always show piano roll
-      </label>
-      <Switch
-        ids={{ hiddenInput: "showPianoRoll" }}
-        checked={settings.current.practice.showPianoRoll}
-        onCheckedChange={(e) => (settings.current.practice.showPianoRoll = e.checked)}
-      />
-    </div>
+      </Switch.Label>
+      <Switch.Control><Switch.Thumb /></Switch.Control>
+      <Switch.HiddenInput />
+    </Switch>
   </div>
 
   <div class="flex flex-col">

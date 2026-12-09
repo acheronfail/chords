@@ -15,7 +15,7 @@
 - [x] fix inversions changing when sidebar toggled
 - [ ] endless option for practice
 - [ ] support key signatures in practice notes
-    - (`stave.setKeySignature`; but will have to adjust the note names to be in the right key)
+  - (`stave.setKeySignature`; but will have to adjust the note names to be in the right key)
 - [ ] gamify the practice sessions (remove countdown progress, but have score logarithmically decreasing)
 - [ ] add "midi keyboard" shortcuts to move around the interface
 - [ ] add keyboard shortcuts to move around the interface

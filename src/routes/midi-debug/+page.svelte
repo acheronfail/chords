@@ -1,10 +1,10 @@
 <script lang="ts">
   import { Switch } from "@skeletonlabs/skeleton-svelte";
 
-  import { chordsByNotes, createChordMapKey, midiNumberToNoteName } from "$lib/chords";
-  import PianoRoll from "$lib/components/PianoRoll.svelte";
-  import { getMidiContext } from "$lib/context/midi.svelte";
-  import { settings } from "$lib/svelte/stores.svelte";
+  import { chordsByNotes, createChordMapKey, midiNumberToNoteName } from "#lib/chords.ts";
+  import PianoRoll from "#lib/components/PianoRoll.svelte";
+  import { getMidiContext } from "#lib/context/midi.svelte.ts";
+  import { settings } from "#lib/svelte/stores.svelte.ts";
 
   const availableKeys = new Array(128).fill(0).map((_, i) => i);
 
@@ -53,9 +53,9 @@
               bind:value={settings.current.pianoRollMinKey}
             >
               {#each availableKeys.slice(0, settings.current.pianoRollMaxKey - 12 + 1) as key}
-                <option value={key}
-                  >{midiNumberToNoteName(key, { sharps: showSharps, withNumber: true })}</option
-                >
+                <option value={key}>
+                  {midiNumberToNoteName(key, { sharps: showSharps, withNumber: true })}
+                </option>
               {/each}
             </select>
           </td>
@@ -72,9 +72,9 @@
               bind:value={settings.current.pianoRollMaxKey}
             >
               {#each availableKeys.slice(settings.current.pianoRollMinKey + 12) as key}
-                <option value={key}
-                  >{midiNumberToNoteName(key, { sharps: showSharps, withNumber: true })}</option
-                >
+                <option value={key}>
+                  {midiNumberToNoteName(key, { sharps: showSharps, withNumber: true })}
+                </option>
               {/each}
             </select>
           </td>
@@ -89,7 +89,10 @@
               ids={{ hiddenInput: "showNoteNames" }}
               checked={showNames}
               onCheckedChange={() => (showNames = !showNames)}
-            />
+            >
+              <Switch.Control><Switch.Thumb /></Switch.Control>
+              <Switch.HiddenInput />
+            </Switch>
           </td>
         </tr>
 
@@ -110,7 +113,10 @@
               disabled={!showNames}
               checked={showSharps}
               onCheckedChange={(e) => (showSharps = e.checked)}
-            />
+            >
+              <Switch.Control><Switch.Thumb /></Switch.Control>
+              <Switch.HiddenInput />
+            </Switch>
           </td>
         </tr>
 

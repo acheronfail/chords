@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { base } from "$app/paths";
   import { page } from "$app/state";
   import {
     ArrowLeftIcon,
@@ -9,7 +8,7 @@
   } from "@lucide/svelte";
   import { AppBar } from "@skeletonlabs/skeleton-svelte";
 
-  import { routes } from "$lib/routes";
+  import { routes } from "#lib/routes.ts";
   import Settings from "../lib/components/Settings.svelte";
 
   let {
@@ -46,9 +45,9 @@
 
 <Settings bind:open={settingsOpen} />
 
-<AppBar classes="sticky top-0 z-40 {classes}">
-  {#snippet lead()}
-    <div class="flex items-center gap-2">
+<AppBar class="sticky top-0 z-40 {classes}">
+  <AppBar.Toolbar class="grid-cols-[auto_1fr_auto]">
+    <AppBar.Lead class="flex items-center gap-2">
       <button
         class="btn-icon preset-outlined-surface-500"
         onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
@@ -60,23 +59,23 @@
         {/if}
       </button>
       {#if page.url.pathname !== routes.home}
-        <a href={base} class="btn preset-outlined-surface-500">
+        <a href={routes.home} class="btn preset-outlined-surface-500">
           <ArrowLeftIcon />
           <span>back</span>
         </a>
       {/if}
-    </div>
-  {/snippet}
-  {#snippet trail()}
-    <button
-      type="button"
-      class="btn-icon preset-outlined-surface-500"
-      onclick={() => (settingsOpen = true)}
-    >
-      <SettingsIcon />
-    </button>
-  {/snippet}
-  <div class="flex h-full items-center justify-center">
-    <h1 class="text-lg font-bold">{title}</h1>
-  </div>
+    </AppBar.Lead>
+    <AppBar.Headline class="flex items-center justify-center">
+      <h1 class="text-lg font-bold">{title}</h1>
+    </AppBar.Headline>
+    <AppBar.Trail>
+      <button
+        type="button"
+        class="btn-icon preset-outlined-surface-500"
+        onclick={() => (settingsOpen = true)}
+      >
+        <SettingsIcon />
+      </button>
+    </AppBar.Trail>
+  </AppBar.Toolbar>
 </AppBar>

@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { Music4Icon, PianoIcon, TriangleAlertIcon, type IconProps } from "@lucide/svelte";
-  import type { Component } from "svelte";
+  import { Music4Icon, PianoIcon, TriangleAlertIcon, type LucideIcon } from "@lucide/svelte";
   import { fade } from "svelte/transition";
 
-  import { routes } from "$lib/routes";
-  import { settings } from "$lib/svelte/stores.svelte";
+  import { routes } from "#lib/routes.ts";
+  import { settings } from "#lib/svelte/stores.svelte.ts";
 
   interface CardProps {
     href: string;
@@ -13,7 +12,7 @@
     description: string;
     highestScore?: number;
     lastPlayed?: Date;
-    icon: Component<IconProps>;
+    icon: LucideIcon;
   }
 
   let cards: CardProps[] = [
@@ -38,7 +37,7 @@
 {#snippet card({ kind, title, icon, href, description, highestScore, lastPlayed }: CardProps)}
   <a
     {href}
-    class="card preset-filled-surface-100-900 border-surface-200-800 card-hover divide-surface-200-800 block divide-y overflow-hidden border"
+    class="card preset-filled-surface-100-900 border-surface-200-800 divide-surface-200-800 block divide-y overflow-hidden border"
   >
     <header>
       <div class="flex w-full items-center justify-center p-4">

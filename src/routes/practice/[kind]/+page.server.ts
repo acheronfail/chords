@@ -1,4 +1,4 @@
-import { base } from "$app/paths";
+import { resolve } from "$app/paths";
 import { redirect } from "@sveltejs/kit";
 import type { RequestEvent } from "./$types";
 
@@ -8,6 +8,6 @@ export const load = ({ params }: RequestEvent) => {
     case "symbols":
       return;
     default:
-      redirect(308, base);
+      redirect(308, resolve("/"));
   }
 };

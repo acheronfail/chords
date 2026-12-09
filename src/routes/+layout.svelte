@@ -1,12 +1,12 @@
 <script lang="ts">
   import "../app.css";
 
-  import { Toaster } from "@skeletonlabs/skeleton-svelte";
+  import { Toast } from "@skeletonlabs/skeleton-svelte";
 
-  import { getMidiContext, initMidiContext } from "$lib/context/midi.svelte";
-  import { getToaster, initToasterContext } from "$lib/context/toast";
-  import { getMidiDevice } from "$lib/midi";
-  import { cleanUpPreviousSettings, settings } from "$lib/svelte/stores.svelte";
+  import { getMidiContext, initMidiContext } from "#lib/context/midi.svelte.ts";
+  import { getToaster, initToasterContext } from "#lib/context/toast.ts";
+  import { getMidiDevice } from "#lib/midi.ts";
+  import { cleanUpPreviousSettings, settings } from "#lib/svelte/stores.svelte.ts";
 
   import Header from "./Header.svelte";
   import Sidebar from "./Sidebar.svelte";
@@ -87,4 +87,14 @@
   </div>
 </div>
 
-<Toaster {toaster}></Toaster>
+<Toast.Group {toaster}>
+  {#snippet children(toast)}
+    <Toast {toast}>
+      <Toast.Message>
+        <Toast.Title>{toast.title}</Toast.Title>
+        <Toast.Description>{toast.description}</Toast.Description>
+      </Toast.Message>
+      <Toast.CloseTrigger />
+    </Toast>
+  {/snippet}
+</Toast.Group>

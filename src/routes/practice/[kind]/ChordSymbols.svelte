@@ -1,6 +1,6 @@
 <script lang="ts">
   import autoAnimate from "@formkit/auto-animate";
-  import type { Chord } from "$lib/chords";
+  import type { Chord } from "#lib/chords.ts";
   import type { ChordOptions, Result } from "./common";
 
   let {

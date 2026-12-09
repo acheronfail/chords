@@ -2,7 +2,7 @@
   import { settings } from "../svelte/stores.svelte";
 
   import Blanket from "./Blanket.svelte";
-  import { type Device, getMidiDevices } from "$lib/midi";
+  import { type Device, getMidiDevices } from "#lib/midi.ts";
   import { routes } from "../routes";
   import { PianoIcon } from "@lucide/svelte";
 

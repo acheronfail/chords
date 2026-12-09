@@ -2,13 +2,13 @@
   import { onMount, untrack } from "svelte";
   import { TriangleAlertIcon } from "@lucide/svelte";
   import { Progress } from "@skeletonlabs/skeleton-svelte";
-  import { base } from "$app/paths";
   import { page } from "$app/state";
 
-  import { getMidiContext } from "$lib/context/midi.svelte";
-  import { Chord, chordsByNotes, createChordMapKey } from "$lib/chords";
-  import { settings, user } from "$lib/svelte/stores.svelte";
-  import PianoRoll from "$lib/components/PianoRoll.svelte";
+  import { getMidiContext } from "#lib/context/midi.svelte.ts";
+  import { Chord, chordsByNotes, createChordMapKey } from "#lib/chords.ts";
+  import { routes } from "#lib/routes.ts";
+  import { settings, user } from "#lib/svelte/stores.svelte.ts";
+  import PianoRoll from "#lib/components/PianoRoll.svelte";
 
   import LeadSheetSettings from "./PracticeSettings.svelte";
   import ChordSymbols from "./ChordSymbols.svelte";
@@ -133,8 +133,9 @@
             <div>
               <p class="font-bold">Something went wrong!</p>
               <p class="text-xs opacity-60">
-                Try going back to <a class="text-primary-500 underline" href={base}>the homepage</a
-                >?
+                Try going back to <a class="text-primary-500 underline" href={routes.home}>
+                  the homepage
+                </a>?
               </p>
             </div>
           </div>
@@ -167,9 +168,16 @@
       <Progress
         value={currentChordIndex}
         max={chordsToPlay.length}
-        meterBg={currentChordIndex === chordsToPlay.length ? "bg-success-500" : "bg-primary-500"}
+        class="flex-row items-center gap-4"
       >
-        Progress: {((currentChordIndex / chordsToPlay.length) * 100).toFixed(0)}%
+        <Progress.Label class="text-xs">
+          Progress: {((currentChordIndex / chordsToPlay.length) * 100).toFixed(0)}%
+        </Progress.Label>
+        <Progress.Track>
+          <Progress.Range
+            class={currentChordIndex === chordsToPlay.length ? "bg-success-500" : "bg-primary-500"}
+          />
+        </Progress.Track>
       </Progress>
 
       <div class="flex flex-row items-center justify-center gap-2 text-xs">

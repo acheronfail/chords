@@ -2,8 +2,8 @@
   import { slide } from "svelte/transition";
   import { CalendarDate, getLocalTimeZone, parseDate, today } from "@internationalized/date";
 
-  import Calendar from "$lib/components/Calendar.svelte";
-  import { user } from "$lib/svelte/stores.svelte";
+  import Calendar from "#lib/components/Calendar.svelte";
+  import { user } from "#lib/svelte/stores.svelte.ts";
 
   let {
     collapsed = $bindable(false),

@@ -1,8 +1,8 @@
-import { base } from "$app/paths";
+import { resolve } from "$app/paths";
 
 export const routes = {
-  home: `${base}/`,
-  practiceSymbols: `${base}/practice/symbols`,
-  practiceNotes: `${base}/practice/notes`,
-  midiDebug: `${base}/midi-debug`,
+  home: resolve("/"),
+  practiceSymbols: resolve("/practice/[kind]", { kind: "symbols" }),
+  practiceNotes: resolve("/practice/[kind]", { kind: "notes" }),
+  midiDebug: resolve("/midi-debug"),
 } as const;

@@ -23,14 +23,16 @@
   <div transition:slide={{ axis: "x" }} class="bg-surface-900 fixed inset-0 z-50 p-10">
     <div class="m-auto max-w-3xl min-w-3xl">
       <AppBar>
-        {#snippet lead()}
-          <h1 class="text-xl font-bold underline">{title}</h1>
-        {/snippet}
-        {#snippet trail()}
-          <button type="button" class="btn-icon preset-outlined-surface-500" onclick={onClose}>
-            <X size={24} />
-          </button>
-        {/snippet}
+        <AppBar.Toolbar class="grid-cols-[1fr_auto]">
+          <AppBar.Lead>
+            <h1 class="text-xl font-bold underline">{title}</h1>
+          </AppBar.Lead>
+          <AppBar.Trail>
+            <button type="button" class="btn-icon preset-outlined-surface-500" onclick={onClose}>
+              <X size={24} />
+            </button>
+          </AppBar.Trail>
+        </AppBar.Toolbar>
       </AppBar>
       <div class={classes}>
         {@render children()}
