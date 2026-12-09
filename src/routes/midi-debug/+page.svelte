@@ -1,17 +1,38 @@
 <script lang="ts">
   import { Switch } from "@skeletonlabs/skeleton-svelte";
+  import { onMount } from "svelte";
 
   import { chordsByNotes, createChordMapKey, midiNumberToNoteName } from "#lib/chords.ts";
   import PianoRoll from "#lib/components/PianoRoll.svelte";
+  import MidiHint from "#lib/components/MidiHint.svelte";
   import { getMidiContext } from "#lib/context/midi.svelte.ts";
+  import { availableMidiAdjustment, midiControl, midiShortcuts } from "#lib/midi-navigation.ts";
   import { settings } from "#lib/svelte/stores.svelte.ts";
 
   const availableKeys = new Array(128).fill(0).map((_, i) => i);
+  const minimumRange = 12;
+  const shortcuts = midiShortcuts.tester;
 
-  let { pressedKeys } = getMidiContext();
+  const { pressedKeys, captureInput } = getMidiContext();
+  onMount(() => captureInput("tester"));
   let showNames = $state(true);
   let showSharps = $state(true);
   let pianoRollShowNames = $derived<boolean | "withNumbers">(showNames ? "withNumbers" : false);
+  let sharpsShortcut = $derived(showNames ? shortcuts.showSharps : undefined);
+  let firstKey = $derived(settings.current.pianoRollMinKey);
+  let lastKey = $derived(settings.current.pianoRollMaxKey);
+  let firstKeyAdjustment = $derived(
+    availableMidiAdjustment(shortcuts.firstKey, {
+      decrease: firstKey > 0,
+      increase: firstKey < lastKey - minimumRange,
+    }),
+  );
+  let lastKeyAdjustment = $derived(
+    availableMidiAdjustment(shortcuts.lastKey, {
+      decrease: lastKey > firstKey + minimumRange,
+      increase: lastKey < availableKeys.length - 1,
+    }),
+  );
 
   let chordKey = $derived(createChordMapKey(pressedKeys));
   let possibleChords = $derived(chordsByNotes.get(chordKey));
@@ -44,15 +65,18 @@
 
         <tr>
           <th scope="row">
-            <label for="showNoteNames" class="label cursor-pointer">First key on Piano Roll</label>
+            <label for="pianoRollMinKey" class="label cursor-pointer">
+              First key on Piano Roll <MidiHint shortcut={firstKeyAdjustment} />
+            </label>
           </th>
           <td class="w-1/2">
             <select
               id="pianoRollMinKey"
               class="select bg-primary-950"
               bind:value={settings.current.pianoRollMinKey}
+              {...midiControl(firstKeyAdjustment)}
             >
-              {#each availableKeys.slice(0, settings.current.pianoRollMaxKey - 12 + 1) as key}
+              {#each availableKeys.slice(0, lastKey - minimumRange + 1) as key}
                 <option value={key}>
                   {midiNumberToNoteName(key, { sharps: showSharps, withNumber: true })}
                 </option>
@@ -63,15 +87,18 @@
 
         <tr>
           <th scope="row">
-            <label for="showNoteNames" class="label cursor-pointer">Last key on Piano Roll</label>
+            <label for="pianoRollMaxKey" class="label cursor-pointer">
+              Last key on Piano Roll <MidiHint shortcut={lastKeyAdjustment} />
+            </label>
           </th>
           <td>
             <select
               id="pianoRollMaxKey"
               class="select bg-primary-950"
               bind:value={settings.current.pianoRollMaxKey}
+              {...midiControl(lastKeyAdjustment)}
             >
-              {#each availableKeys.slice(settings.current.pianoRollMinKey + 12) as key}
+              {#each availableKeys.slice(firstKey + minimumRange) as key}
                 <option value={key}>
                   {midiNumberToNoteName(key, { sharps: showSharps, withNumber: true })}
                 </option>
@@ -82,7 +109,9 @@
 
         <tr>
           <th scope="row">
-            <label for="showNoteNames" class="label cursor-pointer">Show Note Names?</label>
+            <label for="showNoteNames" class="label cursor-pointer">
+              Show Note Names? <MidiHint shortcut={shortcuts.showNames} />
+            </label>
           </th>
           <td class="text-right">
             <Switch
@@ -91,7 +120,7 @@
               onCheckedChange={() => (showNames = !showNames)}
             >
               <Switch.Control><Switch.Thumb /></Switch.Control>
-              <Switch.HiddenInput />
+              <Switch.HiddenInput {...midiControl(shortcuts.showNames)} />
             </Switch>
           </td>
         </tr>
@@ -104,7 +133,7 @@
               class:text-surface-300={!showNames}
               class:line-through={!showNames}
             >
-              Sharps instead of flats?
+              Sharps instead of flats? <MidiHint shortcut={sharpsShortcut} />
             </label>
           </th>
           <td class="text-right">
@@ -115,7 +144,7 @@
               onCheckedChange={(e) => (showSharps = e.checked)}
             >
               <Switch.Control><Switch.Thumb /></Switch.Control>
-              <Switch.HiddenInput />
+              <Switch.HiddenInput {...midiControl(sharpsShortcut)} />
             </Switch>
           </td>
         </tr>

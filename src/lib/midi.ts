@@ -1,31 +1,23 @@
+import { isMidiNumberBlackNote } from "#lib/chords.ts";
+
 export interface Device {
   id: string;
   name: string;
 }
 
-export async function getMidiDevices(): Promise<Device[]> {
-  const access = await navigator.requestMIDIAccess();
-  const devices: Device[] = [];
-  for (const { id, name } of access.inputs.values()) {
-    devices.push({ id, name: name ?? id });
+export function hasAdjacentWhiteKeys(notes: Iterable<number>, count: number) {
+  const whiteKeys = Array.from(new Set(notes))
+    .filter((note) => !isMidiNumberBlackNote(note))
+    .sort((a, b) => a - b);
+
+  let run = 0;
+  let nextWhiteKey: number | undefined;
+  for (const note of whiteKeys) {
+    run = note === nextWhiteKey ? run + 1 : 1;
+    if (run >= count) return true;
+    nextWhiteKey = note + (isMidiNumberBlackNote(note + 1) ? 2 : 1);
   }
-
-  return devices;
-}
-
-export async function getMidiDevice(
-  id: string,
-  callback: (err: Error | null, input: MIDIInput | null) => void,
-) {
-  const access = await navigator.requestMIDIAccess();
-  for (const input of access.inputs.values()) {
-    if (input.id === id) {
-      callback(null, input);
-      return;
-    }
-  }
-
-  callback(new Error(`MIDI device with id ${id} not found`), null);
+  return false;
 }
 
 export function intervals(keys: number[]) {

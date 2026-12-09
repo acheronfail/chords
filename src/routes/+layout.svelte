@@ -3,9 +3,10 @@
 
   import { Toast } from "@skeletonlabs/skeleton-svelte";
 
+  import MidiNavigation from "#lib/components/MidiNavigation.svelte";
   import { getMidiContext, initMidiContext } from "#lib/context/midi.svelte.ts";
   import { getToaster, initToasterContext } from "#lib/context/toast.ts";
-  import { getMidiDevice } from "#lib/midi.ts";
+  import { navigateWithMidi } from "#lib/midi-navigation.ts";
   import { cleanUpPreviousSettings, settings } from "#lib/svelte/stores.svelte.ts";
 
   import Header from "./Header.svelte";
@@ -13,71 +14,33 @@
 
   cleanUpPreviousSettings();
   initToasterContext();
-  initMidiContext();
+  let app = $state<HTMLDivElement>();
+  initMidiContext((notes) => {
+    if (app) navigateWithMidi(app, notes);
+  });
 
   let { children } = $props();
 
   let { toaster } = getToaster();
-  let { pressedKeys } = getMidiContext();
-
-  const createMessageHandler = (input: MIDIInput) => (message: MIDIMessageEvent) => {
-    if (!message.data) return;
-    const [command, note, velocity] = message.data;
-    switch (command) {
-      case 144: // note down
-        pressedKeys.add(note);
-        break;
-      case 128: // note up
-        pressedKeys.delete(note);
-        break;
-      case 248: // timing
-        break;
-      default:
-        console.log(
-          `MIDI: device=${input.name} command=${command} note=${note} velocity=${velocity}`,
-        );
-        break;
-    }
-  };
-
-  // when selected device id changes
-  $effect(() => {
-    let unsubscribe = () => {};
-    let cleanedUp = false;
-
-    if (settings.current.midiDeviceId) {
-      getMidiDevice(settings.current.midiDeviceId, (err, input) => {
-        if (cleanedUp) return;
-
-        if (err || !input) {
-          console.error(err);
-          settings.current.midiDeviceId = null;
-          return;
-        }
-
-        const handler = createMessageHandler(input);
-        input.addEventListener("midimessage", handler);
-        unsubscribe = () => input.removeEventListener("midimessage", handler);
-      });
-    }
-
-    return () => {
-      cleanedUp = true;
-      unsubscribe();
-    };
-  });
+  const midi = getMidiContext();
 </script>
 
-<div class="relative flex h-screen w-screen max-w-screen flex-col">
+<div
+  bind:this={app}
+  class="relative flex h-screen w-screen max-w-screen flex-col"
+  class:midi-navigation-active={midi.navigationEnabled}
+  class:midi-input-captured={!midi.navigationEnabled}
+>
   <Header
     bind:sidebarCollapsed={settings.current.sidebarCollapsed}
     classes="border-b-1 border-b-surface-800"
   />
+  <MidiNavigation />
 
   <div
     class="grid h-full max-h-full min-h-0 max-w-full min-w-0 grid-cols-1 md:grid-cols-[auto_1fr]"
   >
-    <div class="h-full">
+    <div class="h-full" inert={settings.current.sidebarCollapsed}>
       <Sidebar bind:collapsed={settings.current.sidebarCollapsed} />
     </div>
 

@@ -20,7 +20,7 @@
     maxKey,
     class: classes = "",
   }: {
-    pressedKeys: Set<number>;
+    pressedKeys: ReadonlySet<number>;
     highlightedKeys?: Set<number>;
     showNames?: boolean | "withNumbers";
     showSharps?: boolean;

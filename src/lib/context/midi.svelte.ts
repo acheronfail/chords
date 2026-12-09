@@ -1,122 +1,271 @@
-import { getContext, setContext } from "svelte";
+import { getContext, onMount, setContext, untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
 import { Chord, chordsByNotes, createChordMapKey } from "#lib/chords.ts";
+import { hasAdjacentWhiteKeys, intervals, keysMatch, type Device } from "#lib/midi.ts";
+import { settings } from "#lib/svelte/stores.svelte.ts";
 import { getToaster } from "./toast";
-import { intervals, keysMatch } from "../midi";
 
-export type MidiHandler = (shortcut: MidiShortcut) => void;
-export type Unsubscribe = () => void;
-export interface Context {
-  pressedKeys: Set<number>;
-  onMidiShortcut: (fn: MidiHandler) => Unsubscribe;
-  onChord: (chord: Chord, inversion: number | undefined, fn: () => void) => Unsubscribe;
+type CaptureMode = "practice" | "tester";
+type MidiCapture = { mode: CaptureMode; onMash?: () => void };
+
+interface Context {
+  pressedKeys: ReadonlySet<number>;
+  captureMode: CaptureMode | undefined;
+  navigationEnabled: boolean;
+  captureInput: (mode: CaptureMode, onMash?: () => void) => () => void;
+  devices: Device[];
+  deviceError: string;
+  refreshDevices: () => Promise<void>;
+  onDevSkip: (fn: () => void) => () => void;
+  onChord: (chord: Chord, inversion: number | undefined, fn: () => void) => () => void;
 }
 
 const key = {};
+export const midiMashKeyCount = 7;
 
-export function initMidiContext() {
-  const ctx = getContext(key);
-  if (ctx === undefined) {
-    const midiShortcutListeners = new Set<MidiHandler>();
-    const chordListeners = new Set<{
-      chord: Chord;
-      inversion: number | undefined;
-      fn: () => void;
-    }>();
+export function initMidiContext(navigate: (notes: number[]) => void) {
+  const pressedKeys = new SvelteSet<number>();
+  const heldKeys = new Map<number, Set<number>>();
+  const gestureNotes = new Set<number>();
+  const skipListeners = new Set<() => void>();
+  const chordListeners = new Set<{
+    chord: Chord;
+    inversion: number | undefined;
+    fn: () => void;
+  }>();
 
-    const context: Context = setContext(key, {
-      pressedKeys: new SvelteSet<number>(),
-      onChord: (chord, inversion, fn) => {
-        const val = { chord, inversion, fn };
-        chordListeners.add(val);
-        return () => chordListeners.delete(val);
-      },
-      onMidiShortcut: (fn) => {
-        midiShortcutListeners.add(fn);
-        return () => midiShortcutListeners.delete(fn);
-      },
-    });
+  let capture = $state.raw<MidiCapture>();
+  let testerNavigation = $state(false);
+  const navigationEnabled = $derived(!capture || (capture.mode === "tester" && testerNavigation));
+  let ignoreUntilReleased = false;
+  let inputs = $state.raw<MIDIInput[]>([]);
+  let access = $state.raw<MIDIAccess>();
+  let deviceError = $state("");
+  const activeInput = $derived(inputs.find(({ id }) => id === settings.current.midiDeviceId));
+  const devices = $derived(inputs.map(({ id, name }) => ({ id, name: name ?? id })));
 
-    const pressedShortcuts = new Set<MidiShortcut>();
-    $effect(() => {
-      const chordKey = createChordMapKey(context.pressedKeys);
+  const updateInputs = () => {
+    inputs = Array.from(access?.inputs.values() ?? []).filter(
+      (input) => input.state !== "disconnected",
+    );
+  };
 
-      // detect midi shortcuts on pressed keys
-      Object.entries(MidiShortcuts).forEach(([shortcut, key]) => {
-        if (chordKey === key) {
-          pressedShortcuts.add(shortcut as MidiShortcut);
-        }
-      });
-
-      chordListeners.forEach(({ chord, inversion, fn }) => {
-        const chordPlayed = chordsByNotes.get(chordKey)?.includes(chord);
-        if (inversion === undefined) {
-          if (chordPlayed) {
-            fn();
-          }
-
-          return;
-        }
-
-        // check for specific inversion
-        const keyIntervals = intervals(Array.from(context.pressedKeys).sort((a, b) => a - b));
-        const targetKeyIntervals = intervals(chord.inversion(inversion));
-        if (keysMatch(keyIntervals, targetKeyIntervals)) {
-          return fn();
-        }
-      });
-
-      // fire listeners for midi shortcuts when all keys are released
-      if (context.pressedKeys.size === 0) {
-        const values = Array.from(pressedShortcuts.values());
-        pressedShortcuts.clear();
-        values.forEach((shortcut) => midiShortcutListeners.forEach((fn) => fn(shortcut)));
-      }
-    });
-
-    // allow using keyboard for midi input in dev mode
-    if (import.meta.env.DEV) enableKeyboardMidiInput(context);
+  async function refreshDevices() {
+    try {
+      access ??= await navigator.requestMIDIAccess();
+      updateInputs();
+      deviceError = "";
+    } catch {
+      deviceError =
+        "MIDI access is unavailable. Check your browser’s MIDI permissions and try again.";
+    }
   }
+
+  const setCapture = (next?: MidiCapture) => {
+    capture = next;
+    // Keys held across a capture change belong to the interaction that started them.
+    ignoreUntilReleased = heldKeys.size > 0;
+  };
+
+  const captureInput = (mode: CaptureMode, onMash?: () => void) => {
+    const inputCapture = { mode, onMash };
+    if (mode === "tester") testerNavigation = false;
+    setCapture(inputCapture);
+    return () => {
+      if (capture === inputCapture) setCapture();
+    };
+  };
+
+  const handleNote = (note: number, down: boolean, channel: number) => {
+    if (down) {
+      const channels = heldKeys.get(note) ?? new Set<number>();
+      channels.add(channel);
+      heldKeys.set(note, channels);
+      gestureNotes.add(note);
+      pressedKeys.add(note);
+      if (
+        capture &&
+        !ignoreUntilReleased &&
+        heldKeys.size >= midiMashKeyCount &&
+        hasAdjacentWhiteKeys(heldKeys.keys(), midiMashKeyCount)
+      ) {
+        if (capture.mode === "tester") {
+          testerNavigation = !testerNavigation;
+          ignoreUntilReleased = true;
+        } else {
+          const { onMash } = capture;
+          setCapture();
+          onMash?.();
+        }
+      }
+      return;
+    }
+
+    const channels = heldKeys.get(note);
+    if (!channels?.delete(channel) || channels.size) return;
+    heldKeys.delete(note);
+    pressedKeys.delete(note);
+    if (heldKeys.size) return;
+
+    const notes = Array.from(gestureNotes);
+    gestureNotes.clear();
+    if (ignoreUntilReleased) {
+      ignoreUntilReleased = false;
+      return;
+    }
+
+    if (navigationEnabled && (notes.length === 1 || notes.length === 2)) {
+      navigate(notes);
+    } else if (
+      capture?.mode === "practice" &&
+      import.meta.env.DEV &&
+      createChordMapKey(notes) === "0,1,3"
+    ) {
+      skipListeners.forEach((fn) => fn());
+    }
+  };
+
+  const handleMessage = ({ data }: MIDIMessageEvent) => {
+    if (!data || data.length < 3) return;
+    const [status, note, velocity] = data;
+    const command = status & 0xf0;
+    const channel = status & 0x0f;
+    if (command === 0x90 || command === 0x80) {
+      handleNote(note, command === 0x90 && velocity > 0, channel);
+    }
+  };
+
+  onMount(() => {
+    void refreshDevices();
+  });
+
+  $effect(() => {
+    const midiAccess = access;
+    midiAccess?.addEventListener("statechange", updateInputs);
+    return () => midiAccess?.removeEventListener("statechange", updateInputs);
+  });
+
+  $effect(() => {
+    if (!access) return;
+    const nextId = activeInput?.id ?? inputs[0]?.id ?? null;
+    if (settings.current.midiDeviceId !== nextId) settings.current.midiDeviceId = nextId;
+  });
+
+  $effect(() => {
+    const input = activeInput;
+    input?.addEventListener("midimessage", handleMessage);
+    return () => {
+      if (!input) return;
+      input.removeEventListener("midimessage", handleMessage);
+      heldKeys.clear();
+      gestureNotes.clear();
+      pressedKeys.clear();
+      ignoreUntilReleased = false;
+    };
+  });
+
+  $effect(() => {
+    if (capture?.mode !== "practice") return;
+    const chordKey = createChordMapKey(pressedKeys);
+    const keyIntervals = intervals(Array.from(pressedKeys).sort((a, b) => a - b));
+
+    untrack(() => {
+      chordListeners.forEach(({ chord, inversion, fn }) => {
+        const matches =
+          inversion === undefined
+            ? chordsByNotes.get(chordKey)?.includes(chord)
+            : keysMatch(keyIntervals, intervals(chord.inversion(inversion)));
+        if (matches) fn();
+      });
+    });
+  });
+
+  if (import.meta.env.DEV) enableKeyboardMidiInput(handleNote);
+
+  setContext<Context>(key, {
+    pressedKeys,
+    get captureMode() {
+      return capture?.mode;
+    },
+    get navigationEnabled() {
+      return navigationEnabled;
+    },
+    captureInput,
+    get devices() {
+      return devices;
+    },
+    get deviceError() {
+      return deviceError;
+    },
+    refreshDevices,
+    onDevSkip: (fn) => {
+      skipListeners.add(fn);
+      return () => skipListeners.delete(fn);
+    },
+    onChord: (chord, inversion, fn) => {
+      const listener = { chord, inversion, fn };
+      chordListeners.add(listener);
+      return () => chordListeners.delete(listener);
+    },
+  });
 }
 
 export function getMidiContext(): Context {
   return getContext(key);
 }
 
-export type MidiShortcut = keyof typeof MidiShortcuts;
-export const MidiShortcuts = {
-  skip: createChordMapKey([0, 1, 3]),
-} as const;
-
-function enableKeyboardMidiInput(context: Context) {
+function enableKeyboardMidiInput(
+  handleNote: (note: number, down: boolean, channel: number) => void,
+) {
   const { toaster } = getToaster();
-
-  let isToggling = false;
-  const toggle = (n: number) =>
-    context.pressedKeys.has(n) ? context.pressedKeys.delete(n) : context.pressedKeys.add(n);
-
   const midiKeys = "awsedftgyhujkolp;'";
+  const held = new Set<number>();
+  let sticky = false;
 
-  window.addEventListener("keydown", (e) => {
-    const n = midiKeys.indexOf(e.key);
-    if (n === -1) return;
-    isToggling ? toggle(n) : context.pressedKeys.add(n);
-    e.preventDefault();
-  });
+  function send(note: number, down: boolean) {
+    if (down) held.add(note);
+    else held.delete(note);
+    handleNote(60 + note, down, 16);
+  }
 
-  window.addEventListener("keyup", (e) => {
-    if (e.key === "z") {
-      isToggling = !isToggling;
+  function keyDown(event: KeyboardEvent) {
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest("input, select, textarea, [contenteditable]")
+    )
+      return;
+    const note = midiKeys.indexOf(event.key);
+    if (note === -1) return;
+    send(note, !sticky || !held.has(note));
+    event.preventDefault();
+  }
+
+  function keyUp(event: KeyboardEvent) {
+    if (
+      event.target instanceof HTMLElement &&
+      event.target.closest("input, select, textarea, [contenteditable]") &&
+      event.key === "z"
+    )
+      return;
+    if (event.key === "z") {
+      sticky = !sticky;
+      if (!sticky) held.forEach((note) => send(note, false));
       toaster.info({
         title: "midi keyboard",
-        description: `sticky keys ${isToggling ? "enabled" : "disabled"}`,
+        description: `sticky keys ${sticky ? "enabled" : "disabled"}`,
       });
     }
+    const note = midiKeys.indexOf(event.key);
+    if (!sticky && held.has(note)) send(note, false);
+  }
 
-    if (isToggling) return;
-    const n = midiKeys.indexOf(e.key);
-    if (n === -1) return;
-    isToggling ? toggle(n) : context.pressedKeys.delete(n);
-    e.preventDefault();
+  onMount(() => {
+    window.addEventListener("keydown", keyDown);
+    window.addEventListener("keyup", keyUp);
+    return () => {
+      window.removeEventListener("keydown", keyDown);
+      window.removeEventListener("keyup", keyUp);
+    };
   });
 }

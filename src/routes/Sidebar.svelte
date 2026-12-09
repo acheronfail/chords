@@ -63,19 +63,26 @@
   const axis = "x";
 </script>
 
+{#snippet statInfo(title: string, info: string)}
+  <span class="text-sm font-bold whitespace-nowrap">{title}</span>
+  <span class="text-sm">{info}</span>
+{/snippet}
+
 {#snippet titleAndInfo(title: string, info: string, date?: CalendarDate)}
-  <!-- svelte-ignore a11y_click_events_have_key_events -->
-  <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div
-    class="flex flex-col items-center justify-center gap-2"
-    class:cursor-pointer={!!date}
-    class:hover:text-surface-800-200={!!date}
-    title={date?.toString()}
-    onclick={date ? () => (selectedDate = date) : undefined}
-  >
-    <h3 class="text-sm font-bold whitespace-nowrap">{title}</h3>
-    <span class="text-sm">{info}</span>
-  </div>
+  {#if date}
+    <button
+      type="button"
+      class="flex flex-col items-center gap-2 rounded px-2"
+      title={date.toString()}
+      onclick={() => (selectedDate = date.copy())}
+    >
+      {@render statInfo(title, info)}
+    </button>
+  {:else}
+    <div class="flex flex-col items-center gap-2">
+      {@render statInfo(title, info)}
+    </div>
+  {/if}
 {/snippet}
 
 {#if !collapsed}

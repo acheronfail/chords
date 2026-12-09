@@ -16,7 +16,8 @@
   import type { ChordOptions, Result } from "./common";
   import { getLocalTimeZone, today } from "@internationalized/date";
 
-  let { pressedKeys, onMidiShortcut, onChord } = getMidiContext();
+  const midi = getMidiContext();
+  const { pressedKeys, onDevSkip, onChord } = midi;
 
   let chordsToPlay = $state<Chord[]>([]);
   let chordResults = $state<Result[]>([]);
@@ -38,6 +39,7 @@
   // TODO: rather than a timer, keep track of time and apply a score (logarithmic)
   // which increases the shorter time between notes? set this as the score?
   let frame: number;
+  let releaseMidi: (() => void) | undefined;
   let timerElapsed = $state(0);
   let timerStopped = $state(true);
   let timerDuration = $derived(settings.current.practice.timerDuration);
@@ -54,39 +56,56 @@
     });
   };
 
-  const cleanUpMidiHandler = onMidiShortcut((shortcut) => {
-    if (import.meta.env.DEV && shortcut === "skip") {
-      nextChord();
-    }
-  });
-
-  onMount(() => () => {
+  const releasePractice = () => {
     cancelAnimationFrame(frame);
-    cleanUpMidiHandler();
-  });
+    timerStopped = true;
+    releaseMidi?.();
+    releaseMidi = undefined;
+  };
+
+  const endPractice = () => {
+    releasePractice();
+    settingsOpen = true;
+    currentChordIndex = 0;
+    timerElapsed = 0;
+    chordsToPlay = [];
+    chordResults = [];
+  };
 
   const nextChord = () => {
     currentChordIndex = Math.min(chordsToPlay.length, currentChordIndex + 1);
     timerElapsed = 0;
-    timerStopped = currentChordIndex === chordsToPlay.length;
+    if (currentChordIndex === chordsToPlay.length) releasePractice();
   };
+
+  onMount(() => {
+    const removeDevSkip = import.meta.env.DEV
+      ? onDevSkip(() => {
+          if (!settingsOpen) nextChord();
+        })
+      : undefined;
+    return () => {
+      releasePractice();
+      removeDevSkip?.();
+    };
+  });
 
   $effect(() => {
     const idx = currentChordIndex;
-    const removeListener = onChord(chordsToPlay[idx], chordOptions[idx]?.inversion, () => {
+    const chord = chordsToPlay[idx];
+    if (settingsOpen || !chord) return;
+    return onChord(chord, chordOptions[idx]?.inversion, () => {
       if (chordResults[idx] === undefined) {
         chordResults[idx] = "correct";
       }
 
       nextChord();
     });
-
-    return () => removeListener();
   });
 
   // check if timed out
   $effect(() => {
-    if (timerDuration !== null && timerElapsed >= timerDuration) {
+    if (!timerStopped && settings.current.practice.timerEnabled && timerElapsed >= timerDuration) {
       chordResults[currentChordIndex] = "missed";
     }
   });
@@ -101,12 +120,11 @@
       if (!user.current.daysPracticed.includes(date)) {
         user.current.daysPracticed.push(date);
       }
-
-      timerStopped = true;
     }
   });
 
   const onStart = () => {
+    releaseMidi = midi.captureInput("practice", endPractice);
     timerStopped = false;
     settingsOpen = false;
     if (settings.current.practice.timerEnabled) {
@@ -145,10 +163,10 @@
 
     <div class="m-auto flex w-2/3 flex-col gap-4 p-8 text-center">
       <div class="flex items-center justify-center">
-        {#if chordResults[currentChordIndex] === "missed"}
-          Ahh, better luck next time! Play the chord to continue.
-        {:else if currentChordIndex === chordsToPlay.length}
+        {#if currentChordIndex === chordsToPlay.length}
           Complete!
+        {:else if chordResults[currentChordIndex] === "missed"}
+          Ahh, better luck next time! Play the chord to continue.
         {:else}
           <span class="font-bold">Play this chord...</span>
         {/if}
@@ -189,6 +207,16 @@
           {chordResults.filter((x) => x === "missed").length} missed
         </span>
       </div>
+
+      {#if midi.captureMode === "practice"}
+        <button
+          type="button"
+          class="btn btn-sm preset-outlined-surface-500 self-center"
+          onclick={endPractice}
+        >
+          End practice
+        </button>
+      {/if}
     </div>
 
     {#if settings.current.practice.showPianoRoll || (chordResults[currentChordIndex] === "missed" && chordsToPlay[currentChordIndex])}

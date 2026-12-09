@@ -1,12 +1,15 @@
 <script lang="ts">
   import { Calendar } from "bits-ui";
-  import { CalendarDate, getLocalTimeZone, today } from "@internationalized/date";
+  import { CalendarDate, getLocalTimeZone, isSameMonth, today } from "@internationalized/date";
 
   import { user } from "#lib/svelte/stores.svelte.ts";
   import { onMount } from "svelte";
   import { TrophyIcon, MedalIcon } from "@lucide/svelte";
+  import MidiHint from "./MidiHint.svelte";
+  import { midiControl, midiShortcuts } from "#lib/midi-navigation.ts";
 
   const tz = getLocalTimeZone();
+  const shortcuts = midiShortcuts.calendar;
 
   let {
     selectedDate = $bindable(today(tz)),
@@ -15,6 +18,7 @@
   } = $props();
 
   let practiceSet = $derived(new Set(user.current.daysPracticed));
+  let currentDate = $state(today(tz));
 
   let timer = (function dayTimer() {
     const nowMs = Date.now();
@@ -22,7 +26,8 @@
     const tomorrowMs = tomorrow.toDate(tz).getTime();
     return setTimeout(
       () => {
-        selectedDate = tomorrow;
+        currentDate = today(tz);
+        selectedDate = currentDate;
         timer = dayTimer();
       },
       tomorrowMs - nowMs + 1_000,
@@ -41,17 +46,40 @@
   bind:value={selectedDate}
 >
   {#snippet children({ months, weekdays })}
-    <Calendar.Header class="flex items-center justify-between">
-      <Calendar.PrevButton class="btn-icon preset-outlined-surface-200-800">
-        <span>&larr;</span>
+    {@const canReturnToToday =
+      selectedDate.compare(currentDate) !== 0 || !isSameMonth(months[0].value, currentDate)}
+    {@const todayShortcut = canReturnToToday ? shortcuts.today : undefined}
+    <Calendar.Header class="flex items-center justify-between gap-1">
+      <Calendar.PrevButton
+        aria-label="Previous month"
+        class="btn btn-sm preset-outlined-surface-200-800"
+        {...midiControl(shortcuts.previousMonth)}
+      >
+        <span aria-hidden="true">&larr;</span>
+        <MidiHint shortcut={shortcuts.previousMonth} />
       </Calendar.PrevButton>
-      <Calendar.Heading
-        class="cursor-pointer text-sm font-bold"
-        title="Click to return to today"
-        onclick={() => (selectedDate = today(tz))}
-      />
-      <Calendar.NextButton class="btn-icon preset-outlined-surface-200-800">
-        <span>&rarr;</span>
+      <Calendar.Heading>
+        {#snippet children({ headingValue })}
+          <button
+            type="button"
+            class="flex items-center gap-1 rounded px-1 text-sm font-bold"
+            title={canReturnToToday ? "Return to today" : undefined}
+            disabled={!canReturnToToday}
+            {...midiControl(todayShortcut)}
+            onclick={() => (selectedDate = currentDate.copy())}
+          >
+            {headingValue}
+            <MidiHint shortcut={todayShortcut} />
+          </button>
+        {/snippet}
+      </Calendar.Heading>
+      <Calendar.NextButton
+        aria-label="Next month"
+        class="btn btn-sm preset-outlined-surface-200-800"
+        {...midiControl(shortcuts.nextMonth)}
+      >
+        <span aria-hidden="true">&rarr;</span>
+        <MidiHint shortcut={shortcuts.nextMonth} />
       </Calendar.NextButton>
     </Calendar.Header>
     <div class="flex flex-col space-y-4 pt-4 sm:flex-row sm:space-y-0 sm:space-x-4">

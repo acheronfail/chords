@@ -5,3 +5,13 @@
 @import "@skeletonlabs/skeleton";
 @import "@skeletonlabs/skeleton-svelte";
 @import "@skeletonlabs/skeleton/themes/cerberus";
+
+.midi-navigation-active :is(a, button, select, input[type="number"]):focus,
+.midi-navigation-active label:has(input[type="checkbox"]:focus) {
+  outline: 2px solid var(--color-primary-400);
+  outline-offset: 2px;
+}
+
+.midi-input-captured [data-midi-hint] {
+  display: none;
+}

@@ -3,19 +3,24 @@
   import { SvelteSet } from "svelte/reactivity";
   import { Chord, ChordKind, ChordNames, chordsByKinds, Clef } from "#lib/chords.ts";
   import { shuffle } from "#lib/array.ts";
+  import MidiHint from "#lib/components/MidiHint.svelte";
+  import { availableMidiAdjustment, midiControl, midiShortcuts } from "#lib/midi-navigation.ts";
   import { page } from "$app/state";
   import { settings } from "../../../lib/svelte/stores.svelte";
   import { untrack } from "svelte";
 
   let {
     chordsToPlay = $bindable([]),
-    open = $bindable(true),
     onSubmit,
   }: {
     chordsToPlay?: Chord[];
-    open?: boolean;
     onSubmit: () => void;
   } = $props();
+  const shortcuts = midiShortcuts.practice;
+  const minChordCount = 5;
+  const minTimerDuration = 100;
+  const clefs = Object.values(Clef);
+  const values = Object.values(ChordKind).filter((v) => typeof v === "number");
 
   // TODO: lift things like this into a context so we don't have to convert to/from arrays?
   let kinds = new SvelteSet<ChordKind>(settings.current.practice.chordKinds);
@@ -27,14 +32,36 @@
   });
 
   let kindsValid = $derived(kinds.size > 0);
-  let countValid = $derived(settings.current.practice.chordCount >= 5);
-  let timerValid = $derived(settings.current.practice.timerDuration >= 100);
-  let valid = $derived(countValid && kindsValid && timerValid);
+  let countValid = $derived(settings.current.practice.chordCount >= minChordCount);
+  let timerEnabled = $derived(settings.current.practice.timerEnabled);
+  let timerValid = $derived(settings.current.practice.timerDuration >= minTimerDuration);
+  let valid = $derived(countValid && kindsValid && (!timerEnabled || timerValid));
+  let beginShortcut = $derived(valid ? shortcuts.begin : undefined);
+  let allShortcut = $derived(kinds.size < values.length ? shortcuts.all : undefined);
+  let noneShortcut = $derived(kindsValid ? shortcuts.none : undefined);
+  let countAdjustment = $derived(
+    availableMidiAdjustment(shortcuts.count, {
+      decrease: settings.current.practice.chordCount > minChordCount,
+    }),
+  );
+  let durationAdjustment = $derived(
+    timerEnabled
+      ? availableMidiAdjustment(shortcuts.duration, {
+          decrease: settings.current.practice.timerDuration > minTimerDuration,
+        })
+      : undefined,
+  );
+  let clefIndex = $derived(clefs.indexOf(settings.current.practice.clef));
+  let clefAdjustment = $derived(
+    availableMidiAdjustment(shortcuts.clef, {
+      decrease: clefIndex > 0,
+      increase: clefIndex < clefs.length - 1,
+    }),
+  );
 
   const noChords = () => kinds.clear();
-  const allChords = () => Object.values(ChordKind).forEach((kind) => kinds.add(kind as ChordKind));
+  const allChords = () => values.forEach((kind) => kinds.add(kind));
   const randomiseChords = () => {
-    const values = Object.values(ChordKind).filter((v) => typeof v === "number");
     kinds.clear();
     const n = Math.floor(Math.random() * values.length) + 1;
     while (kinds.size < n) {
@@ -43,8 +70,9 @@
     }
   };
 
-  const submit = () => {
-    open = false;
+  const submit = (event: SubmitEvent) => {
+    event.preventDefault();
+    if (!valid) return;
 
     // generate chords
     const pool = chordsByKinds(kinds);
@@ -58,30 +86,58 @@
   };
 </script>
 
-<form class="m-auto flex w-full max-w-3xl flex-col justify-between gap-10 p-10">
+<form
+  class="m-auto flex w-full max-w-3xl flex-col justify-between gap-10 p-4 sm:p-10"
+  onsubmit={submit}
+>
   <div class="flex flex-col gap-2">
     <h3 class="font-bold">Chords</h3>
 
     <div class="flex flex-col gap-1">
-      <div class="flex flex-row items-center justify-between gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-4">
         <span>Which chords should be included?</span>
-        <div>
-          <button class="btn preset-outlined-surface-500" onclick={allChords}>all</button>
-          <button class="btn preset-outlined-surface-500" onclick={randomiseChords}>random</button>
-          <button class="btn preset-outlined-surface-500" onclick={noChords}>none</button>
+        <div class="flex flex-wrap gap-1">
+          <button
+            type="button"
+            class="btn preset-outlined-surface-500"
+            {...midiControl(allShortcut)}
+            onclick={allChords}
+          >
+            all <MidiHint shortcut={allShortcut} />
+          </button>
+          <button
+            type="button"
+            class="btn preset-outlined-surface-500"
+            {...midiControl(shortcuts.random)}
+            onclick={randomiseChords}
+          >
+            random <MidiHint shortcut={shortcuts.random} />
+          </button>
+          <button
+            type="button"
+            class="btn preset-outlined-surface-500"
+            {...midiControl(noneShortcut)}
+            onclick={noChords}
+          >
+            none <MidiHint shortcut={noneShortcut} />
+          </button>
         </div>
       </div>
       <div class="grid grid-cols-2 gap-1">
         {#each Object.entries(ChordNames) as [kind, [name]]}
-          {@const k = parseInt(kind)}
+          {@const k = Number(kind) as ChordKind}
+          {@const shortcut = shortcuts.chords[k]}
           <Switch
             class="flex cursor-pointer items-center gap-2 select-none"
             checked={kinds.has(k)}
             onCheckedChange={({ checked }) => (checked ? kinds.add(k) : kinds.delete(k))}
           >
             <Switch.Control><Switch.Thumb /></Switch.Control>
-            <Switch.Label class="text-base">{name}</Switch.Label>
-            <Switch.HiddenInput />
+            <Switch.Label class="flex flex-wrap items-center gap-1 text-base">
+              {name}
+              <MidiHint {shortcut} />
+            </Switch.Label>
+            <Switch.HiddenInput {...midiControl(shortcut)} />
           </Switch>
         {/each}
       </div>
@@ -97,15 +153,22 @@
         onCheckedChange={(e) => (settings.current.practice.randomInversions = e.checked)}
       >
         <Switch.Label class="cursor-pointer text-base select-none">
-          Randomise chord inversions?
+          Randomise chord inversions? <MidiHint shortcut={shortcuts.inversions} />
         </Switch.Label>
         <Switch.Control><Switch.Thumb /></Switch.Control>
-        <Switch.HiddenInput />
+        <Switch.HiddenInput {...midiControl(shortcuts.inversions)} />
       </Switch>
       <div class="flex items-center justify-between gap-4">
-        <label class="label cursor-pointer select-none" for="clef"> Clef </label>
-        <select class="select" id="clef" bind:value={settings.current.practice.clef}>
-          {#each Object.values(Clef) as clef}
+        <label class="label flex cursor-pointer items-center gap-2 select-none" for="clef">
+          Clef <MidiHint shortcut={clefAdjustment} />
+        </label>
+        <select
+          class="select"
+          id="clef"
+          bind:value={settings.current.practice.clef}
+          {...midiControl(clefAdjustment)}
+        >
+          {#each clefs as clef}
             <option value={clef}>{clef}</option>
           {/each}
         </select>
@@ -115,16 +178,20 @@
 
   <div class="flex flex-col">
     <label class="label">
-      <h3 class="font-bold">Number of chords to practice</h3>
+      <h3 class="font-bold">
+        Number of chords to practice <MidiHint shortcut={countAdjustment} />
+      </h3>
       <input
         type="number"
         class="input"
         name="count"
+        min={minChordCount}
+        {...midiControl(countAdjustment)}
         oninput={(e) => (settings.current.practice.chordCount = parseInt(e.currentTarget.value))}
         value={settings.current.practice.chordCount}
       />
       {#if !countValid}
-        <span class="text-error-500 text-xs">Must be at least 5</span>
+        <span class="text-error-500 text-xs">Must be at least {minChordCount}</span>
       {/if}
     </label>
   </div>
@@ -134,29 +201,33 @@
 
     <Switch
       class="flex items-center justify-between gap-4"
-      checked={settings.current.practice.timerEnabled}
+      checked={timerEnabled}
       onCheckedChange={(e) => (settings.current.practice.timerEnabled = e.checked)}
     >
       <Switch.Label class="cursor-pointer text-base select-none">
-        Enable timer (must play chords within a time limit)
+        Enable timer (must play chords within a time limit) <MidiHint shortcut={shortcuts.timer} />
       </Switch.Label>
       <Switch.Control><Switch.Thumb /></Switch.Control>
-      <Switch.HiddenInput />
+      <Switch.HiddenInput {...midiControl(shortcuts.timer)} />
     </Switch>
 
     <label class="label">
-      <span class="label-text">Time per chord (milliseconds)</span>
+      <span class="label-text">
+        Time per chord (milliseconds) <MidiHint shortcut={durationAdjustment} />
+      </span>
       <input
         type="number"
         class="input"
         name="timer"
-        min="100"
-        disabled={!settings.current.practice.timerEnabled}
+        min={minTimerDuration}
+        data-midi-step="500"
+        {...midiControl(durationAdjustment)}
+        disabled={!timerEnabled}
         oninput={(e) => (settings.current.practice.timerDuration = parseInt(e.currentTarget.value))}
         value={settings.current.practice.timerDuration}
       />
-      {#if !timerValid}
-        <span class="text-error-500 text-xs">Must be at least 100</span>
+      {#if timerEnabled && !timerValid}
+        <span class="text-error-500 text-xs">Must be at least {minTimerDuration}</span>
       {/if}
     </label>
   </div>
@@ -170,10 +241,10 @@
       onCheckedChange={(e) => (settings.current.practice.showPianoRollNotes = e.checked)}
     >
       <Switch.Label class="cursor-pointer text-base select-none">
-        Show Notes on Piano Roll
+        Show Notes on Piano Roll <MidiHint shortcut={shortcuts.showNotes} />
       </Switch.Label>
       <Switch.Control><Switch.Thumb /></Switch.Control>
-      <Switch.HiddenInput />
+      <Switch.HiddenInput {...midiControl(shortcuts.showNotes)} />
     </Switch>
 
     <Switch
@@ -182,16 +253,21 @@
       onCheckedChange={(e) => (settings.current.practice.showPianoRoll = e.checked)}
     >
       <Switch.Label class="cursor-pointer text-base select-none">
-        Always show piano roll
+        Always show piano roll <MidiHint shortcut={shortcuts.showPiano} />
       </Switch.Label>
       <Switch.Control><Switch.Thumb /></Switch.Control>
-      <Switch.HiddenInput />
+      <Switch.HiddenInput {...midiControl(shortcuts.showPiano)} />
     </Switch>
   </div>
 
   <div class="flex flex-col">
-    <button type="submit" class="btn preset-filled-primary-500" disabled={!valid} onclick={submit}>
-      Begin!
+    <button
+      type="submit"
+      class="btn preset-filled-primary-500"
+      disabled={!valid}
+      {...midiControl(beginShortcut)}
+    >
+      Begin! <MidiHint shortcut={beginShortcut} />
     </button>
   </div>
 </form>

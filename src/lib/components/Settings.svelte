@@ -2,54 +2,76 @@
   import { settings } from "../svelte/stores.svelte";
 
   import Blanket from "./Blanket.svelte";
-  import { type Device, getMidiDevices } from "#lib/midi.ts";
+  import MidiHint from "./MidiHint.svelte";
+  import { getMidiContext } from "#lib/context/midi.svelte.ts";
+  import { availableMidiAdjustment, midiControl, midiShortcuts } from "#lib/midi-navigation.ts";
   import { routes } from "../routes";
   import { PianoIcon } from "@lucide/svelte";
 
-  let {
-    open = $bindable(),
-    midiDevices = $bindable([]),
-  }: {
-    open: boolean;
-    midiDevices?: Device[];
-  } = $props();
-
-  async function refreshDevices() {
-    midiDevices = await getMidiDevices();
-  }
-
-  refreshDevices().then(() => {
-    if (settings.current.midiDeviceId === null && midiDevices.length > 0) {
-      settings.current.midiDeviceId = midiDevices[0].id;
-    }
-  });
+  let { open = $bindable() }: { open: boolean } = $props();
+  const midi = getMidiContext();
+  const shortcuts = midiShortcuts.devices;
+  const selectedIndex = $derived(
+    midi.devices.findIndex(({ id }) => id === settings.current.midiDeviceId),
+  );
+  const deviceAdjustment = $derived(
+    availableMidiAdjustment(shortcuts.select, {
+      decrease: selectedIndex > 0,
+      increase: selectedIndex >= 0 && selectedIndex < midi.devices.length - 1,
+    }),
+  );
 </script>
 
 <Blanket bind:open title="Settings" classes="flex flex-col w-full justify-between p-4 gap-10">
   <div class="flex flex-col gap-2">
     <h3 class="font-bold">MIDI</h3>
-    <label for="midiDeviceId" class="label">Selected Device</label>
-    <div class="flex items-center gap-2">
-      <select id="midiDeviceId" class="select" bind:value={settings.current.midiDeviceId}>
+    <label for="midiDeviceId" class="label flex flex-wrap items-center gap-2">
+      Selected Device <MidiHint shortcut={deviceAdjustment} />
+    </label>
+    <div class="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+      <select
+        id="midiDeviceId"
+        class="select"
+        bind:value={settings.current.midiDeviceId}
+        disabled={!midi.devices.length}
+        {...midiControl(deviceAdjustment)}
+      >
         <option disabled value={null}>- please choose a device -</option>
-        {#each midiDevices as device}
+        {#each midi.devices as device (device.id)}
           <option value={device.id}>{device.name}</option>
         {/each}
       </select>
-      <button class="btn preset-outlined-surface-500" onclick={refreshDevices}>
-        Refresh devices
+      <button
+        type="button"
+        class="btn preset-outlined-surface-500"
+        {...midiControl(shortcuts.refresh)}
+        onclick={midi.refreshDevices}
+      >
+        Refresh devices <MidiHint shortcut={shortcuts.refresh} />
       </button>
     </div>
-    <a href={routes.midiDebug} class="flex items-center justify-end">
-      <button class="btn btn-sm preset-outlined-surface-500" onclick={() => (open = false)}>
-        Open MIDI tester <PianoIcon size={16} />
-      </button>
+    {#if midi.deviceError}
+      <p class="text-error-500 text-sm" role="status">{midi.deviceError}</p>
+    {/if}
+    <a
+      href={routes.midiDebug}
+      class="btn btn-sm preset-outlined-surface-500 self-end"
+      {...midiControl(shortcuts.tester)}
+      onclick={() => (open = false)}
+    >
+      Open MIDI tester <PianoIcon size={16} />
+      <MidiHint shortcut={shortcuts.tester} />
     </a>
   </div>
 
   <div class="flex flex-col">
-    <button class="btn preset-outlined-surface-500 mt-10" onclick={() => settings.reset()}>
-      Reset all settings and caches
+    <button
+      type="button"
+      class="btn preset-outlined-surface-500 mt-10"
+      {...midiControl(shortcuts.reset)}
+      onclick={() => settings.reset()}
+    >
+      Reset all settings and caches <MidiHint shortcut={shortcuts.reset} />
     </button>
     <div class="text-surface-500 flex items-center justify-center">
       {import.meta.env.VITE_BUILD_VERSION

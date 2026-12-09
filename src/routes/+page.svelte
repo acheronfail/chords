@@ -3,10 +3,13 @@
   import { fade } from "svelte/transition";
 
   import { routes } from "#lib/routes.ts";
+  import MidiHint from "#lib/components/MidiHint.svelte";
+  import { midiControl, midiShortcuts, type MidiShortcut } from "#lib/midi-navigation.ts";
   import { settings } from "#lib/svelte/stores.svelte.ts";
 
   interface CardProps {
     href: string;
+    shortcut: MidiShortcut;
     kind: string;
     title: string;
     description: string;
@@ -18,6 +21,7 @@
   let cards: CardProps[] = [
     {
       href: routes.practiceSymbols,
+      shortcut: midiShortcuts.home.symbols,
       icon: PianoIcon,
       kind: "Practise Chords",
       title: "Chord Symbols",
@@ -26,6 +30,7 @@
     },
     {
       href: routes.practiceNotes,
+      shortcut: midiShortcuts.home.notes,
       icon: Music4Icon,
       kind: "Practise Chords",
       title: "Sheet Music",
@@ -34,9 +39,19 @@
   ];
 </script>
 
-{#snippet card({ kind, title, icon, href, description, highestScore, lastPlayed }: CardProps)}
+{#snippet card({
+  kind,
+  title,
+  icon,
+  href,
+  shortcut,
+  description,
+  highestScore,
+  lastPlayed,
+}: CardProps)}
   <a
     {href}
+    {...midiControl(shortcut)}
     class="card preset-filled-surface-100-900 border-surface-200-800 divide-surface-200-800 block divide-y overflow-hidden border"
   >
     <header>
@@ -48,7 +63,10 @@
     <article class="space-y-4 p-4">
       <div>
         <h2 class="h6">{kind}</h2>
-        <h3 class="h3">{title}</h3>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h3 class="h3">{title}</h3>
+          <MidiHint {shortcut} />
+        </div>
       </div>
       <p class="text-surface-300">{description}</p>
     </article>

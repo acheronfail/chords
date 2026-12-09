@@ -9,6 +9,8 @@
   import { AppBar } from "@skeletonlabs/skeleton-svelte";
 
   import { routes } from "#lib/routes.ts";
+  import MidiHint from "#lib/components/MidiHint.svelte";
+  import { midiControl, midiShortcuts } from "#lib/midi-navigation.ts";
   import Settings from "../lib/components/Settings.svelte";
 
   let {
@@ -49,7 +51,11 @@
   <AppBar.Toolbar class="grid-cols-[auto_1fr_auto]">
     <AppBar.Lead class="flex items-center gap-2">
       <button
-        class="btn-icon preset-outlined-surface-500"
+        type="button"
+        class="btn preset-outlined-surface-500"
+        aria-label="Toggle practice calendar"
+        aria-expanded={!sidebarCollapsed}
+        {...midiControl(midiShortcuts.sidebar)}
         onclick={() => (sidebarCollapsed = !sidebarCollapsed)}
       >
         {#if sidebarCollapsed}
@@ -57,11 +63,17 @@
         {:else}
           <PanelRightOpenIcon />
         {/if}
+        <MidiHint shortcut={midiShortcuts.sidebar} />
       </button>
       {#if page.url.pathname !== routes.home}
-        <a href={routes.home} class="btn preset-outlined-surface-500">
+        <a
+          href={routes.home}
+          class="btn preset-outlined-surface-500"
+          {...midiControl(midiShortcuts.back)}
+        >
           <ArrowLeftIcon />
           <span>back</span>
+          <MidiHint shortcut={midiShortcuts.back} />
         </a>
       {/if}
     </AppBar.Lead>
@@ -71,10 +83,13 @@
     <AppBar.Trail>
       <button
         type="button"
-        class="btn-icon preset-outlined-surface-500"
+        class="btn preset-outlined-surface-500"
+        aria-label="Settings"
+        {...midiControl(midiShortcuts.settings)}
         onclick={() => (settingsOpen = true)}
       >
         <SettingsIcon />
+        <MidiHint shortcut={midiShortcuts.settings} />
       </button>
     </AppBar.Trail>
   </AppBar.Toolbar>
