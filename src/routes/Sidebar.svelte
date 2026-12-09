@@ -3,6 +3,9 @@
   import { CalendarDate, getLocalTimeZone, parseDate, today } from "@internationalized/date";
 
   import Calendar from "#lib/components/Calendar.svelte";
+  import MidiHint from "#lib/components/MidiHint.svelte";
+  import Tooltip from "#lib/components/Tooltip.svelte";
+  import { midiControl, midiShortcuts, type MidiShortcut } from "#lib/midi-navigation.ts";
   import { user } from "#lib/svelte/stores.svelte.ts";
 
   let {
@@ -63,26 +66,35 @@
   const axis = "x";
 </script>
 
-{#snippet statInfo(title: string, info: string)}
-  <span class="text-sm font-bold whitespace-nowrap">{title}</span>
-  <span class="text-sm">{info}</span>
-{/snippet}
-
-{#snippet titleAndInfo(title: string, info: string, date?: CalendarDate)}
-  {#if date}
-    <button
-      type="button"
-      class="flex flex-col items-center gap-2 rounded px-2"
-      title={date.toString()}
-      onclick={() => (selectedDate = date.copy())}
-    >
-      {@render statInfo(title, info)}
-    </button>
-  {:else}
-    <div class="flex flex-col items-center gap-2">
-      {@render statInfo(title, info)}
-    </div>
-  {/if}
+{#snippet stat(
+  title: string,
+  value: number,
+  shortcut: MidiShortcut,
+  content: string,
+  date?: CalendarDate,
+)}
+  <Tooltip
+    {content}
+    openOnClick
+    onclick={() => {
+      if (date) selectedDate = date.copy();
+    }}
+  >
+    {#snippet trigger(props)}
+      <button
+        {...props}
+        {...midiControl(shortcut)}
+        type="button"
+        class="flex cursor-pointer flex-col items-center gap-2 rounded px-2"
+      >
+        <span class="text-sm font-bold whitespace-nowrap">{title}</span>
+        <span class="flex items-center gap-2 text-sm">
+          {value}
+          <MidiHint {shortcut} showTooltip={false} />
+        </span>
+      </button>
+    {/snippet}
+  </Tooltip>
 {/snippet}
 
 {#if !collapsed}
@@ -92,11 +104,24 @@
   >
     <div class="flex flex-col items-center justify-center gap-2">
       <Calendar bind:selectedDate />
-      {@render titleAndInfo("Total Days Practised", totalDays.toString())}
-      {@render titleAndInfo("Longest Streak", `${longestStreak}`, longestStreakDate)}
-      {@render titleAndInfo(
+      {@render stat(
+        "Total Days Practised",
+        totalDays,
+        midiShortcuts.stats.totalDays,
+        "Each day counts once, even if you practise more than once.",
+      )}
+      {@render stat(
+        "Longest Streak",
+        longestStreak,
+        midiShortcuts.stats.longestStreak,
+        longestStreakDate?.toString() ?? "No practice recorded yet.",
+        longestStreakDate,
+      )}
+      {@render stat(
         "Days Since Last Practice",
-        `${daysSinceLastPractice}`,
+        daysSinceLastPractice,
+        midiShortcuts.stats.lastPractice,
+        lastPracticeDate?.toString() ?? "No practice recorded yet.",
         lastPracticeDate,
       )}
     </div>

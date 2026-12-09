@@ -2,6 +2,7 @@
   import "../app.css";
 
   import { Toast } from "@skeletonlabs/skeleton-svelte";
+  import { Tooltip } from "bits-ui";
 
   import MidiNavigation from "#lib/components/MidiNavigation.svelte";
   import { getMidiContext, initMidiContext } from "#lib/context/midi.svelte.ts";
@@ -25,30 +26,32 @@
   const midi = getMidiContext();
 </script>
 
-<div
-  bind:this={app}
-  class="relative flex h-screen w-screen max-w-screen flex-col"
-  class:midi-navigation-active={midi.navigationEnabled}
-  class:midi-input-captured={!midi.navigationEnabled}
->
-  <Header
-    bind:sidebarCollapsed={settings.current.sidebarCollapsed}
-    classes="border-b-1 border-b-surface-800"
-  />
-  <MidiNavigation />
-
+<Tooltip.Provider delayDuration={150}>
   <div
-    class="grid h-full max-h-full min-h-0 max-w-full min-w-0 grid-cols-1 md:grid-cols-[auto_1fr]"
+    bind:this={app}
+    class="relative flex h-screen w-screen max-w-screen flex-col"
+    class:midi-navigation-active={midi.navigationEnabled}
+    class:midi-input-captured={!midi.navigationEnabled}
   >
-    <div class="h-full" inert={settings.current.sidebarCollapsed}>
-      <Sidebar bind:collapsed={settings.current.sidebarCollapsed} />
-    </div>
+    <Header
+      bind:sidebarCollapsed={settings.current.sidebarCollapsed}
+      classes="border-b-1 border-b-surface-800"
+    />
+    <MidiNavigation />
 
-    <main class="relative max-h-full min-h-0 max-w-full min-w-0 grow">
-      {@render children()}
-    </main>
+    <div
+      class="grid h-full max-h-full min-h-0 max-w-full min-w-0 grid-cols-1 md:grid-cols-[auto_1fr]"
+    >
+      <div class="h-full" inert={settings.current.sidebarCollapsed}>
+        <Sidebar bind:collapsed={settings.current.sidebarCollapsed} />
+      </div>
+
+      <main class="relative max-h-full min-h-0 max-w-full min-w-0 grow">
+        {@render children()}
+      </main>
+    </div>
   </div>
-</div>
+</Tooltip.Provider>
 
 <Toast.Group {toaster}>
   {#snippet children(toast)}

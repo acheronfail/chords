@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import { TrophyIcon, MedalIcon } from "@lucide/svelte";
   import MidiHint from "./MidiHint.svelte";
+  import Tooltip from "./Tooltip.svelte";
   import { midiControl, midiShortcuts } from "#lib/midi-navigation.ts";
 
   const tz = getLocalTimeZone();
@@ -59,18 +60,27 @@
         <MidiHint shortcut={shortcuts.previousMonth} />
       </Calendar.PrevButton>
       <Calendar.Heading>
-        {#snippet children({ headingValue })}
-          <button
-            type="button"
-            class="flex items-center gap-1 rounded px-1 text-sm font-bold"
-            title={canReturnToToday ? "Return to today" : undefined}
-            disabled={!canReturnToToday}
-            {...midiControl(todayShortcut)}
-            onclick={() => (selectedDate = currentDate.copy())}
-          >
-            {headingValue}
-            <MidiHint shortcut={todayShortcut} />
-          </button>
+        {#snippet child({ props: headingProps, headingValue })}
+          <div {...headingProps} aria-hidden={undefined}>
+            <Tooltip
+              content="Return to today"
+              disabled={!canReturnToToday}
+              onclick={() => (selectedDate = currentDate.copy())}
+            >
+              {#snippet trigger(props)}
+                <button
+                  {...props}
+                  type="button"
+                  class="flex items-center gap-1 rounded px-1 text-sm font-bold"
+                  disabled={!canReturnToToday}
+                  {...midiControl(todayShortcut)}
+                >
+                  {headingValue}
+                  <MidiHint shortcut={todayShortcut} showTooltip={false} />
+                </button>
+              {/snippet}
+            </Tooltip>
+          </div>
         {/snippet}
       </Calendar.Heading>
       <Calendar.NextButton
@@ -106,24 +116,33 @@
                     month={month.value}
                     class="relative size-10 p-0! text-center text-sm"
                   >
-                    <Calendar.Day
-                      class="data-selected:border-primary-300 data-today:border-surface-300 data-unavailable:text-surface-600-400 group relative inline-flex size-10 items-center justify-center rounded border border-transparent bg-transparent p-0 text-sm font-normal whitespace-nowrap data-disabled:pointer-events-none data-disabled:opacity-50 data-outside-month:pointer-events-none data-selected:font-bold data-unavailable:cursor-auto data-unavailable:border-none data-unavailable:line-through"
-                    >
-                      {#if hasPracticed}
-                        <div
-                          class="bg-success-900 absolute flex size-9 flex-col items-center justify-center rounded"
-                          title="TODO: total score for the day"
+                    {#snippet children()}
+                      {#snippet day(props: Record<string, unknown> = {})}
+                        <Calendar.Day
+                          {...props}
+                          class="data-selected:border-primary-300 data-today:border-surface-300 data-unavailable:text-surface-600-400 group relative inline-flex size-10 items-center justify-center rounded border border-transparent bg-transparent p-0 text-sm font-normal whitespace-nowrap data-disabled:pointer-events-none data-disabled:opacity-50 data-outside-month:pointer-events-none data-selected:font-bold data-unavailable:cursor-auto data-unavailable:border-none data-unavailable:line-through"
                         >
-                          <div class="mt-1 flex flex-row items-center justify-center gap-1">
-                            <TrophyIcon class="text-amber-300" size={10} />
-                            <MedalIcon class="text-amber-500" size={10} />
-                          </div>
-                          {date.day}
-                        </div>
+                          {#if hasPracticed}
+                            <div
+                              class="bg-success-900 absolute flex size-9 flex-col items-center justify-center rounded"
+                            >
+                              <div class="mt-1 flex flex-row items-center justify-center gap-1">
+                                <TrophyIcon class="text-amber-300" size={10} />
+                                <MedalIcon class="text-amber-500" size={10} />
+                              </div>
+                              {date.day}
+                            </div>
+                          {:else}
+                            {date.day}
+                          {/if}
+                        </Calendar.Day>
+                      {/snippet}
+                      {#if hasPracticed}
+                        <Tooltip trigger={day} content="Practised on this day" />
                       {:else}
-                        {date.day}
+                        {@render day()}
                       {/if}
-                    </Calendar.Day>
+                    {/snippet}
                   </Calendar.Cell>
                 {/each}
               </Calendar.GridRow>

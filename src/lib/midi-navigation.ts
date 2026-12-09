@@ -17,6 +17,11 @@ export const midiShortcuts = {
     today: CSharp,
     nextMonth: D,
   },
+  stats: {
+    totalDays: [E, F],
+    longestStreak: [E, FSharp],
+    lastPractice: [E, G],
+  },
   devices: {
     select: { decrease: F, increase: G },
     refresh: D,
