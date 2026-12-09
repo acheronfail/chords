@@ -30,7 +30,7 @@ beforeEach(() => {
     }),
   );
   settings.reset();
-  user.current = { daysPracticed: [] };
+  user.reset();
   settings.current.practice.chordCount = 5;
   vi.mocked(shuffle).mockReturnValue(
     ["C Major 7", "C Major", "C Major", "C Major", "C Major"].map((name) => chordsByName.get(name)),
@@ -47,7 +47,13 @@ test("scores fresh solves by response time and gives skips and reveals zero poin
   vi.spyOn(performance, "now").mockImplementation(() => time);
   settings.current.practice.timerEnabled = false;
   settings.current.practice.showPianoRoll = true;
-  render(Practice);
+  const date = today(getLocalTimeZone()).toString();
+  localStorage.setItem("user_v0", JSON.stringify({ daysPracticed: [date] }));
+  const { container } = render(Practice, { showCalendar: true });
+  const todayCell = container.querySelector<HTMLElement>("[data-bits-day][data-today]")!;
+  await fireEvent.focus(todayCell);
+  expect(await screen.findByText("Practised on this day")).toBeInTheDocument();
+  await fireEvent.blur(todayCell);
   await fireEvent.click(screen.getByRole("button", { name: /begin/i }));
 
   expect(screen.queryByText("Time remaining:")).not.toBeInTheDocument();
@@ -91,6 +97,9 @@ test("scores fresh solves by response time and gives skips and reveals zero poin
   const reopened = await screen.findByRole("dialog", { name: "Practice complete" });
   await fireEvent.click(within(reopened).getByRole("button", { name: /back to setup/i }));
   expect(screen.getByRole("button", { name: /begin/i })).toBeInTheDocument();
+  expect(user.current).toEqual({ daysPracticed: [date], dailyScores: { [date]: 152 } });
+  await fireEvent.focus(todayCell);
+  expect(await screen.findByText("152 points earned")).toBeInTheDocument();
 });
 
 test("the countdown uses the same score and reveals a miss when it expires", async () => {
@@ -120,6 +129,8 @@ test("the countdown uses the same score and reveals a miss when it expires", asy
 test("endless practice keeps the preview through a refill and shows its score on exit", async () => {
   settings.current.practice.timerEnabled = false;
   settings.current.practice.chordCount = 4;
+  const date = today(getLocalTimeZone()).toString();
+  user.current = { daysPracticed: [date], dailyScores: { [date]: 152 } };
   vi.mocked(shuffle)
     .mockImplementationOnce((pool) => [...pool])
     .mockImplementationOnce(([first, ...rest]) => [...rest, first]);
@@ -162,7 +173,7 @@ test("endless practice keeps the preview through a refill and shows its score on
   expect(
     screen.getByText("Score 50 · 1 solved · 11 missed · Avg. response 5.0 s"),
   ).toBeInTheDocument();
-  expect(user.current.daysPracticed).toEqual([today(getLocalTimeZone()).toString()]);
+  expect(user.current).toEqual({ daysPracticed: [date], dailyScores: { [date]: 202 } });
   await fireEvent.click(screen.getByRole("checkbox", { name: /endless practice/i }));
   expect(count()).toHaveValue(4);
   expect(begin()).toBeDisabled();
@@ -181,6 +192,7 @@ test("ending a timed endless drill by MIDI credits a late match but a timeout al
   expect(screen.getByText("1 missed")).toBeInTheDocument();
   await fireEvent.click(screen.getByRole("button", { name: "End practice" }));
   expect(user.current.daysPracticed).toEqual([]);
+  expect(user.current.dailyScores).toEqual({});
 
   await fireEvent.click(begin());
   await vi.advanceTimersByTimeAsync(150);
@@ -192,5 +204,6 @@ test("ending a timed endless drill by MIDI credits a late match but a timeout al
 
   expect(begin()).toBeEnabled();
   expect(screen.getAllByText("Score 0 · 0 solved · 1 missed · Avg. response —")).toHaveLength(2);
-  expect(user.current.daysPracticed).toEqual([today(getLocalTimeZone()).toString()]);
+  const date = today(getLocalTimeZone()).toString();
+  expect(user.current).toEqual({ daysPracticed: [date], dailyScores: { [date]: 0 } });
 });

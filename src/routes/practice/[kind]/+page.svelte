@@ -92,10 +92,19 @@
     releaseMidi = undefined;
   };
 
+  const recordPracticeSession = () => {
+    const date = today(getLocalTimeZone()).toString();
+    const { daysPracticed, dailyScores } = user.current;
+    user.current = {
+      daysPracticed: daysPracticed.includes(date) ? daysPracticed : [...daysPracticed, date],
+      dailyScores: { ...dailyScores, [date]: (dailyScores[date] ?? 0) + score },
+    };
+  };
+
   const endPractice = () => {
     releasePractice();
     if (endless) {
-      if (playedEndlessChord) recordPracticeDay();
+      if (playedEndlessChord) recordPracticeSession();
       toaster.info({
         title: "Endless practice ended",
         description: `Score ${score.toLocaleString()} · ${chordsSolved} solved · ${chordsMissed} missed · Avg. response ${averageResponseTime}`,
@@ -133,6 +142,7 @@
     currentChordIndex = Math.min(chordsToPlay.length, currentChordIndex + 1);
     if (currentChordIndex === chordsToPlay.length) {
       releasePractice();
+      recordPracticeSession();
       resultsOpen = true;
     }
   };
@@ -178,17 +188,6 @@
     if (!timerStopped && timerElapsed >= timerDuration) {
       chordResults[activeIndex] = "missed";
     }
-  });
-
-  const recordPracticeDay = () => {
-    const date = today(getLocalTimeZone()).toString();
-    if (!user.current.daysPracticed.includes(date)) {
-      user.current.daysPracticed.push(date);
-    }
-  };
-
-  $effect(() => {
-    if (sessionComplete) recordPracticeDay();
   });
 
   const onStart = (chords: Chord[], startEndless: boolean) => {

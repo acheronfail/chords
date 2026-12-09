@@ -18,7 +18,8 @@
     selectedDate?: CalendarDate;
   } = $props();
 
-  let practiceSet = $derived(new Set(user.current.daysPracticed));
+  let { daysPracticed, dailyScores } = $derived(user.current);
+  let practiceSet = $derived(new Set(daysPracticed));
   let currentDate = $state(today(tz));
 
   let timer = (function dayTimer() {
@@ -110,7 +111,9 @@
             {#each month.weeks as weekDates}
               <Calendar.GridRow class="flex w-full">
                 {#each weekDates as date}
-                  {@const hasPracticed = practiceSet.has(date.toString())}
+                  {@const dateKey = date.toString()}
+                  {@const hasPracticed = practiceSet.has(dateKey)}
+                  {@const dailyScore = dailyScores[dateKey]}
                   <Calendar.Cell
                     {date}
                     month={month.value}
@@ -138,7 +141,12 @@
                         </Calendar.Day>
                       {/snippet}
                       {#if hasPracticed}
-                        <Tooltip trigger={day} content="Practised on this day" />
+                        <Tooltip
+                          trigger={day}
+                          content={dailyScore === undefined
+                            ? "Practised on this day"
+                            : `${dailyScore.toLocaleString()} points earned`}
+                        />
                       {:else}
                         {@render day()}
                       {/if}

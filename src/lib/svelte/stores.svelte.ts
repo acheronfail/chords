@@ -26,9 +26,11 @@ export const user = new PersistentState({
   storageType: "localStorage",
   schema: z.object({
     daysPracticed: z.iso.date().array(),
+    dailyScores: z.record(z.iso.date(), z.number().int().nonnegative()).default({}),
   }),
   initialise: () => ({
     daysPracticed: [],
+    dailyScores: {},
   }),
 });
 
