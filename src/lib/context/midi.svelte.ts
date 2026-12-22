@@ -10,6 +10,10 @@ type MidiCapture = { mode: CaptureMode; onMash?: () => void };
 
 interface Context {
   pressedKeys: ReadonlySet<number>;
+  focused: boolean;
+  manuallyPaused: boolean;
+  inputPaused: boolean;
+  togglePause: () => void;
   captureMode: CaptureMode | undefined;
   navigationEnabled: boolean;
   hasConnectedInput: boolean;
@@ -37,9 +41,14 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
     firstNoteOn: number;
   }>();
 
+  let focused = $state(true);
+  let manuallyPaused = $state(false);
+  const inputPaused = $derived(!focused || manuallyPaused);
   let capture = $state.raw<MidiCapture>();
   let testerNavigation = $state(false);
-  const navigationEnabled = $derived(!capture || (capture.mode === "tester" && testerNavigation));
+  const navigationEnabled = $derived(
+    !inputPaused && (!capture || (capture.mode === "tester" && testerNavigation)),
+  );
   let ignoreUntilReleased = false;
   let inputs = $state.raw<MIDIInput[]>([]);
   let access = $state.raw<MIDIAccess>();
@@ -83,6 +92,7 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
   };
 
   const handleNote = (note: number, down: boolean, channel: number) => {
+    if (inputPaused) return;
     if (down) {
       noteOnCount++;
       const channels = heldKeys.get(note) ?? new Set<number>();
@@ -143,7 +153,18 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
   };
 
   onMount(() => {
+    const blur = () => (focused = false);
+    const updateFocus = () => (focused = !document.hidden && document.hasFocus());
+    updateFocus();
+    window.addEventListener("blur", blur);
+    window.addEventListener("focus", updateFocus);
+    document.addEventListener("visibilitychange", updateFocus);
     void refreshDevices();
+    return () => {
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("focus", updateFocus);
+      document.removeEventListener("visibilitychange", updateFocus);
+    };
   });
 
   $effect(() => {
@@ -159,11 +180,12 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
   });
 
   $effect(() => {
+    if (inputPaused) return;
     const input = activeInput;
     input?.addEventListener("midimessage", handleMessage);
     return () => {
-      if (!input) return;
-      input.removeEventListener("midimessage", handleMessage);
+      input?.removeEventListener("midimessage", handleMessage);
+      // Discard incomplete shortcuts without treating held notes as released.
       heldKeys.clear();
       gestureNotes.clear();
       pressedKeys.clear();
@@ -190,10 +212,22 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
     });
   });
 
-  if (import.meta.env.DEV) enableKeyboardMidiInput(handleNote);
+  if (import.meta.env.DEV) enableKeyboardMidiInput(handleNote, () => inputPaused);
 
   setContext<Context>(key, {
     pressedKeys,
+    get focused() {
+      return focused;
+    },
+    get manuallyPaused() {
+      return manuallyPaused;
+    },
+    get inputPaused() {
+      return inputPaused;
+    },
+    togglePause() {
+      manuallyPaused = !manuallyPaused;
+    },
     get captureMode() {
       return capture?.mode;
     },
@@ -229,6 +263,7 @@ export function getMidiContext(): Context {
 
 function enableKeyboardMidiInput(
   handleNote: (note: number, down: boolean, channel: number) => void,
+  isPaused: () => boolean,
 ) {
   const { toaster } = getToaster();
   const midiKeys = "awsedftgyhujkolp;'";
@@ -273,12 +308,14 @@ function enableKeyboardMidiInput(
     if (!sticky && held.has(note)) send(note, false);
   }
 
-  onMount(() => {
+  $effect(() => {
+    if (isPaused()) return;
     window.addEventListener("keydown", keyDown);
     window.addEventListener("keyup", keyUp);
     return () => {
       window.removeEventListener("keydown", keyDown);
       window.removeEventListener("keyup", keyUp);
+      held.clear();
     };
   });
 }

@@ -77,27 +77,40 @@
     return new Set(Array.from(pressedKeys, (pitch) => pitch - octaveOffset));
   }
 
-  let frame: number;
   let releaseMidi: (() => void) | undefined;
   let timerElapsed = $state(0);
-  let timerStopped = $state(true);
   let timerDuration = $derived(settings.current.practice.timerDuration);
-  const startTimer = () => {
-    let last_time = performance.now();
 
-    frame = requestAnimationFrame(function update(time) {
-      frame = requestAnimationFrame(update);
+  // Each prompt keeps its own active time across any number of MIDI pauses.
+  function trackResponseTime(idx: number) {
+    let accumulated = 0;
+    let startedAt: number | undefined;
+    const elapsed = () =>
+      accumulated + (startedAt === undefined ? 0 : performance.now() - startedAt);
 
-      if (!timerStopped) {
-        timerElapsed += Math.min(time - last_time, timerDuration - timerElapsed);
+    $effect(() => {
+      if (midi.inputPaused) return;
+      startedAt = performance.now();
+      let frame: number | undefined;
+      if (timedDrill) {
+        frame = requestAnimationFrame(function update() {
+          timerElapsed = Math.min(elapsed(), timerDuration);
+          if (timerElapsed >= timerDuration) chordResults[idx] = "missed";
+          else frame = requestAnimationFrame(update);
+        });
       }
-      last_time = time;
+
+      return () => {
+        accumulated = elapsed();
+        startedAt = undefined;
+        if (frame !== undefined) cancelAnimationFrame(frame);
+      };
     });
-  };
+
+    return elapsed;
+  }
 
   const releasePractice = () => {
-    cancelAnimationFrame(frame);
-    timerStopped = true;
     releaseMidi?.();
     releaseMidi = undefined;
   };
@@ -176,13 +189,13 @@
     const idx = activeIndex;
     const chord = chordsToPlay[idx];
     if (settingsOpen || !chord) return;
-    const startedAt = performance.now();
+    const responseTime = trackResponseTime(idx);
 
     return onChord(chord, chordOptions[idx]?.inversion, () => {
       if (prompt !== currentChordIndex || settingsOpen) return;
       if (chordResults[idx] === undefined) {
         chordResults[idx] = "correct";
-        const elapsed = performance.now() - startedAt;
+        const elapsed = responseTime();
         totalResponseTime += elapsed;
         // Full points for the first second, then halve every four seconds.
         score += Math.round(100 * 2 ** (-Math.max(0, elapsed - 1_000) / 4_000));
@@ -191,13 +204,6 @@
       if (endless) playedEndlessChord = true;
       nextChord();
     });
-  });
-
-  // check if timed out
-  $effect(() => {
-    if (!timerStopped && timerElapsed >= timerDuration) {
-      chordResults[activeIndex] = "missed";
-    }
   });
 
   const onStart = (chords: Chord[], startEndless: boolean) => {
@@ -210,9 +216,7 @@
     chordOptions = chordsToPlay.map(optionsFor);
     releaseMidi = midi.captureInput("practice", endPractice);
     timedDrill = practice.timerEnabled;
-    timerStopped = !timedDrill;
     settingsOpen = false;
-    if (timedDrill) startTimer();
   };
 </script>
 
@@ -274,7 +278,7 @@
           Time remaining:
           <progress
             class="progress [&::-webkit-progress-value]:bg-error-500 [&::-moz-progress-bar]:bg-error-500"
-            value={timerStopped ? 0 : timerDuration - timerElapsed}
+            value={sessionComplete ? 0 : timerDuration - timerElapsed}
             max={timerDuration}
           ></progress>
         </label>

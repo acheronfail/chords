@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/svelte";
 import { getLocalTimeZone, today } from "@internationalized/date";
+import { flushSync } from "svelte";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page } from "$app/state";
 import { shuffle } from "#lib/array.ts";
@@ -238,6 +239,53 @@ test("scores fresh solves by response time and gives skips and reveals zero poin
   expect(user.current).toEqual({ daysPracticed: [date], dailyScores: { [date]: 152 } });
   await fireEvent.focus(todayCell());
   expect(await screen.findByText("152 points earned")).toBeInTheDocument();
+});
+
+test("starting practice while paused waits for MIDI before measuring response time", async () => {
+  vi.useFakeTimers({ toFake: ["performance"] });
+  settings.current.practice.timerEnabled = false;
+  const { component } = render(Practice);
+  flushSync(component.togglePause);
+  await fireEvent.click(screen.getByRole("button", { name: /begin/i }));
+  await vi.advanceTimersByTimeAsync(20_000);
+  flushSync(component.togglePause);
+  await vi.advanceTimersByTimeAsync(1_000);
+  await playChord(cMajor7);
+  expect(screen.getByText("Score 100")).toBeInTheDocument();
+  expect(screen.getByText("Avg. response 1.0 s")).toBeInTheDocument();
+});
+
+test("countdown and scoring only include time with MIDI input active", async () => {
+  vi.useFakeTimers({ toFake: ["performance", "requestAnimationFrame", "cancelAnimationFrame"] });
+  settings.current.practice.timerDuration = 10_000;
+  const { component, container } = render(Practice);
+  await fireEvent.click(screen.getByRole("button", { name: /begin/i }));
+  const countdown = container.querySelector("progress")!;
+
+  await vi.advanceTimersByTimeAsync(2_000);
+  await fireEvent.blur(window);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(countdown.value).toBe(8_000);
+  expect(screen.getByText("0 missed")).toBeInTheDocument();
+
+  await fireEvent.focus(window);
+  await vi.advanceTimersByTimeAsync(3_000);
+  await playChord(cMajor7);
+  expect(screen.getByText("Score 50")).toBeInTheDocument();
+  expect(screen.getByText("Avg. response 5.0 s")).toBeInTheDocument();
+  await releaseChord(cMajor7);
+
+  await vi.advanceTimersByTimeAsync(4_000);
+  flushSync(component.togglePause);
+  await fireEvent.blur(window);
+  await fireEvent.focus(window);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(screen.getByText("0 missed")).toBeInTheDocument();
+  flushSync(component.togglePause);
+  await vi.advanceTimersByTimeAsync(5_950);
+  expect(screen.getByText("0 missed")).toBeInTheDocument();
+  await vi.advanceTimersByTimeAsync(100);
+  expect(screen.getByText("1 missed")).toBeInTheDocument();
 });
 
 test("the countdown uses the same score and reveals a miss when it expires", async () => {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import "../app.css";
 
+  import { PauseIcon } from "@lucide/svelte";
   import { Toast } from "@skeletonlabs/skeleton-svelte";
   import { Tooltip } from "bits-ui";
 
@@ -64,3 +65,22 @@
     </Toast>
   {/snippet}
 </Toast.Group>
+
+{#if !midi.focused}
+  <div class="fixed inset-0 z-70 grid place-items-center bg-black/40 p-4 backdrop-blur-sm">
+    <div
+      class="border-surface-300-700 bg-surface-100-900 rounded-container flex items-center gap-4 border px-6 py-5 shadow-xl"
+      role="status"
+    >
+      <PauseIcon class="text-primary-400 shrink-0" aria-hidden="true" />
+      <div>
+        <p class="font-semibold">MIDI input paused</p>
+        <p class="text-surface-600-400 text-sm">
+          {midi.manuallyPaused
+            ? "Use the play button in the header to resume listening."
+            : "Return to this tab to resume listening."}
+        </p>
+      </div>
+    </div>
+  </div>
+{/if}

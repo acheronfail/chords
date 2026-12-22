@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { CircleQuestionMarkIcon } from "@lucide/svelte";
+  import { CircleQuestionMarkIcon, PauseIcon } from "@lucide/svelte";
   import { getMidiContext, midiMashKeyCount } from "#lib/context/midi.svelte.ts";
   import PianoRoll from "./PianoRoll.svelte";
   import Tooltip from "./Tooltip.svelte";
@@ -8,7 +8,18 @@
   const exampleKeys = new Set([65, 67, 69, 71, 72, 74, 76]);
 </script>
 
-{#if midi.hasConnectedInput}
+{#if midi.manuallyPaused}
+  <div
+    class="preset-tonal-warning flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium"
+    role="status"
+  >
+    <PauseIcon size={16} aria-hidden="true" />
+    MIDI input paused
+    <button type="button" class="underline underline-offset-2" onclick={midi.togglePause}>
+      Resume
+    </button>
+  </div>
+{:else if midi.hasConnectedInput}
   <div
     class="border-surface-800 flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-2 text-xs"
   >

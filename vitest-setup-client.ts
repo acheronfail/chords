@@ -1,6 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 import { vi } from "vitest";
 
+// jsdom reports an unfocused document until an element receives focus.
+Object.defineProperty(document, "hasFocus", { configurable: true, value: vi.fn(() => true) });
+
 // required for svelte5 + jsdom as jsdom does not support matchMedia
 Object.defineProperty(window, "matchMedia", {
   writable: true,
