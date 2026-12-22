@@ -38,6 +38,8 @@
         return "Practice - Chord Symbols";
       case routes.practiceNotes:
         return "Practice - Sheet Music";
+      case routes.practiceScales:
+        return "Practice - Scales";
       case routes.chordReference:
         return "Chord Reference";
       case routes.midiDebug:

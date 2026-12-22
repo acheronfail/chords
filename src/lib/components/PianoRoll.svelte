@@ -1,3 +1,7 @@
+<script module lang="ts">
+  export type KeyState = "upcoming" | "next" | "played" | "wrong";
+</script>
+
 <script lang="ts">
   import { isMidiNumberBlackNote, midiNumberToNoteName } from "../chords";
   import { settings } from "../svelte/stores.svelte";
@@ -15,6 +19,7 @@
     pressedKeys,
     highlightedKeys = new Set<number>(),
     keyLabels,
+    keyStates,
     showNames = $bindable(false),
     showSharps = true,
     minKey,
@@ -23,6 +28,7 @@
   }: {
     pressedKeys: ReadonlySet<number>;
     highlightedKeys?: Set<number>;
+    keyStates?: ReadonlyMap<number, KeyState>;
     keyLabels?: ReadonlyMap<number, string>;
     showNames?: boolean | "withNumbers";
     showSharps?: boolean;
@@ -61,21 +67,25 @@
   let svgFactor = $derived(SVG_WIDTH / totalX);
   let svgHeight = $derived(KEY_HEIGHT_WHITE / totalX);
 
-  const getKeyFill = (key: Key) => {
-    const isPressed = pressedKeys.has(key.key);
-    const isHighlighted = highlightedKeys.has(key.key);
-
-    if (isPressed && isHighlighted) return "fill-primary-300";
-    if (isPressed) return "fill-primary-500";
-    if (isHighlighted) return "fill-secondary-500";
-    if (key.isBlack) return "fill-surface-950";
-    return "fill-surface-50";
-  };
-
-  const getTextFill = (key: Key) => {
-    if (pressedKeys.has(key.key) || highlightedKeys.has(key.key) || key.isBlack)
-      return "fill-surface-50";
-    return "fill-surface-950";
+  const keyColors = ({ key, isBlack }: Key) => {
+    const light = "fill-surface-50";
+    const dark = "fill-surface-950";
+    const pressed = pressedKeys.has(key);
+    switch (keyStates?.get(key)) {
+      case "wrong":
+        return ["fill-error-700", light];
+      case "next":
+        return ["fill-secondary-500", light];
+      case "played":
+        return pressed ? ["fill-primary-300", dark] : ["fill-primary-500", light];
+      case "upcoming":
+        return [isBlack ? "fill-secondary-200" : "fill-secondary-100", dark];
+    }
+    if (highlightedKeys.has(key)) {
+      return [pressed ? "fill-primary-300" : "fill-secondary-500", light];
+    }
+    if (pressed) return ["fill-primary-500", light];
+    return isBlack ? [dark, light] : [light, dark];
   };
 </script>
 
@@ -85,19 +95,15 @@
   {@const width = key.width * svgFactor}
   {@const height = (key.isBlack ? KEY_HEIGHT_BLACK : KEY_HEIGHT_WHITE) / totalX}
 
+  {@const [fill, textFill] = keyColors(key)}
+
   <g>
-    <rect {x} {y} {width} {height} class={getKeyFill(key)} stroke="black" stroke-width={0.1} />
+    <rect {x} {y} {width} {height} class={fill} stroke="black" stroke-width={0.1} />
     {#if showNames}
       {@const textSize = width / 2}
       {@const textY = height - textSize}
 
-      <text
-        x={x + width / 2}
-        y={textY}
-        font-size={textSize}
-        class={getTextFill(key)}
-        text-anchor="middle"
-      >
+      <text x={x + width / 2} y={textY} font-size={textSize} class={textFill} text-anchor="middle">
         {keyLabels?.get(key.key) ??
           midiNumberToNoteName(key.key, {
             sharps: showSharps,

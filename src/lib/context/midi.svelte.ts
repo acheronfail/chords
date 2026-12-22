@@ -22,6 +22,7 @@ interface Context {
   deviceError: string;
   refreshDevices: () => Promise<void>;
   onDevSkip: (fn: () => void) => () => void;
+  onNoteOn: (fn: (pitch: number) => void) => () => void;
   onChord: (chord: Chord, inversion: number | undefined, fn: () => void) => () => void;
 }
 
@@ -33,6 +34,7 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
   const heldKeys = new Map<number, Set<number>>();
   const gestureNotes = new Set<number>();
   const skipListeners = new Set<() => void>();
+  const noteListeners = new Set<(pitch: number) => void>();
   let noteOnCount = 0;
   const chordListeners = new Set<{
     chord: Chord;
@@ -114,6 +116,9 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
           setCapture();
           onMash?.();
         }
+      } else if (capture?.mode === "practice" && !ignoreUntilReleased) {
+        // Deliver each attack in order, even when multiple notes arrive in one render.
+        noteListeners.forEach((fn) => fn(note));
       }
       return;
     }
@@ -248,6 +253,10 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
     onDevSkip: (fn) => {
       skipListeners.add(fn);
       return () => skipListeners.delete(fn);
+    },
+    onNoteOn: (fn) => {
+      noteListeners.add(fn);
+      return () => noteListeners.delete(fn);
     },
     onChord: (chord, inversion, fn) => {
       const listener = { chord, inversion, fn, firstNoteOn: noteOnCount + 1 };

@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     BookOpenIcon,
+    ChartNoAxesColumnIncreasingIcon,
     Music4Icon,
     PianoIcon,
     TriangleAlertIcon,
@@ -41,6 +42,15 @@
       kind: "Practise Chords",
       title: "Sheet Music",
       description: "Practise your ability to recognise and play chords when notated on a staff.",
+    },
+    {
+      href: routes.practiceScales,
+      shortcut: midiShortcuts.home.scales,
+      icon: ChartNoAxesColumnIncreasingIcon,
+      kind: "Practise Scales",
+      title: "Scales",
+      description:
+        "Choose your scales and play each one from the root up one octave and back down.",
     },
     {
       href: routes.chordReference,
@@ -112,7 +122,7 @@
   </div>
 {/if}
 
-<div class="grid w-full grid-cols-1 gap-4 p-4 sm:grid-cols-2 xl:grid-cols-3">
+<div class="grid w-full grid-cols-1 gap-4 p-4 sm:grid-cols-2 2xl:grid-cols-4">
   {#each cards as props}
     {@render card(props)}
   {/each}
