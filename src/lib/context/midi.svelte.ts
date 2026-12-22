@@ -61,6 +61,9 @@ export function initMidiContext(navigate: (notes: number[]) => void) {
     } catch {
       deviceError =
         "MIDI access is unavailable. Check your browser’s MIDI permissions and try again.";
+      if (navigator.userAgent.includes("Firefox/")) {
+        deviceError += " You may need to restart Firefox after connecting a MIDI device.";
+      }
     }
   }
 
